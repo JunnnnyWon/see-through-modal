@@ -45,11 +45,10 @@ No `git` or command-line knowledge needed:
 1. **Download this repository**
    - Click **Code → Download ZIP** on GitHub and extract it anywhere (e.g., `C:\see-through-modal`).
 2. **Double-click `run_windows.bat`**
-   - On the first run, it automatically detects Python 3.10+, creates `.venv`, installs dependencies, and opens **`http://127.0.0.1:8765`** in your browser.
-   - On future runs, double-clicking `run_windows.bat` opens the Web UI immediately.
-3. **Sign in with Modal OAuth (once)**
-   - Click the **Modal OAuth Login** button in the Web UI (this opens Modal's official browser sign-in page and saves your session to `%USERPROFILE%\.modal.toml`).
-4. **Drag & drop your illustration → click Run**
+   - On the first run, it automatically detects Python 3.10+, creates `.venv`, installs dependencies, and **automatically opens Modal's official browser OAuth login**.
+   - As soon as you approve login in the browser, **`http://127.0.0.1:8765`** opens automatically — already connected!
+   - On all future runs, it skips login and opens the Web UI directly.
+3. **Drag & drop your illustration → click Run**
    - The first run auto-deploys your private GPU worker and caches weights in Modal.
    - Outputs (`.psd`, transparent PNG ZIP, checkerboard grid) are saved straight to `output\<filename>\` and can be opened with one click.
 

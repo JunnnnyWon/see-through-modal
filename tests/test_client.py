@@ -137,6 +137,8 @@ def test_windows_launcher_and_utf8_env() -> None:
     assert bat.exists()
     content = bat.read_text(encoding="utf-8")
     assert "PYTHONUTF8=1" in content
+    assert "get_modal_auth_status" in content
+    assert "-m modal token new" in content
     assert "-m see_through_modal" in content
 
 

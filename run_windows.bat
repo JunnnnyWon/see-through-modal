@@ -59,6 +59,26 @@ if not exist ".venv\Scripts\python.exe" (
     echo.
 )
 
+:: Check if already logged into Modal; if not, automatically launch official Modal OAuth in browser first
+".venv\Scripts\python.exe" -c "from see_through_modal.client import get_modal_auth_status; raise SystemExit(0 if get_modal_auth_status()['authenticated'] else 1)" >nul 2>&1
+if errorlevel 1 (
+    echo [Modal OAuth] First-time Modal sign-in detected.
+    echo Opening Modal official login page in your browser...
+    echo Please approve access in the browser; Web UI will open automatically right after.
+    echo.
+    ".venv\Scripts\python.exe" -m modal token new
+    if errorlevel 1 (
+        echo.
+        echo [WARN] Modal login was cancelled or did not finish.
+        echo You can still sign in using the "Modal OAuth Login" button inside the Web UI.
+        echo.
+    ) else (
+        echo.
+        echo Modal OAuth sign-in complete! Opening Web UI...
+        echo.
+    )
+)
+
 echo Starting private local Web UI at http://127.0.0.1:8765 ...
 echo ^(Close this window or press Ctrl+C to stop.^)
 echo.
