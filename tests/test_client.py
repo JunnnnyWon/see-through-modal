@@ -141,6 +141,13 @@ def test_windows_launcher_and_utf8_env() -> None:
     assert "-m modal token new" in content
     assert "-m see_through_modal" in content
 
+    mac_cmd = Path(__file__).resolve().parent.parent / "run_mac.command"
+    assert mac_cmd.exists()
+    mac_content = mac_cmd.read_text(encoding="utf-8")
+    assert "get_modal_auth_status" in mac_content
+    assert "-m modal token new" in mac_content
+    assert "-m see_through_modal" in mac_content
+
 
 def test_post_startup_login_reloads_credentials(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

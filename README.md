@@ -54,7 +54,16 @@ No `git` or command-line knowledge needed:
 
 ---
 
-### Option B — macOS / Linux / Developer CLI
+### Option B — macOS 1-Click (`run_mac.command`)
+
+1. Clone this repository (or download & extract the ZIP).
+2. Double-click **`run_mac.command`** in Finder.
+   - *(If downloaded as a ZIP without execute bits, run `chmod +x run_mac.command` once in Terminal, or Right-click → Open if macOS Gatekeeper prompts.)*
+   - First run automatically detects Python 3.10+, installs `.venv`, opens **Modal official browser OAuth**, and launches `http://127.0.0.1:8765` right after. Future runs open the Web UI immediately.
+
+---
+
+### Option C — macOS / Linux / Developer CLI
 
 ```bash
 # 1. Clone & install

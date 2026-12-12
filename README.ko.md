@@ -54,7 +54,16 @@
 
 ---
 
-### 방법 B — macOS / Linux / 개발자 CLI 설치
+### 방법 B — macOS 원클릭 실행 (`run_mac.command`)
+
+1. 레포지토리를 클론하거나 ZIP 압축을 풉니다.
+2. Finder에서 **`run_mac.command`**를 더블클릭합니다.
+   - *(ZIP으로 받아 실행 권한이 없다면 터미널에서 `chmod +x run_mac.command`를 1회 실행하고, macOS 보안 경고가 뜨면 우클릭 → 열기를 선택하세요.)*
+   - 최초 실행 시 Python 3.10+ 자동 감지 → `.venv` 설치 → **Modal 공식 브라우저 OAuth 로그인** → 완료 즉시 로컬 Web UI(`http://127.0.0.1:8765`)가 열리며, 다음 실행부터는 바로 Web UI가 열립니다.
+
+---
+
+### 방법 C — macOS / Linux / 개발자 CLI 설치
 
 ```bash
 # 1. 클론 및 설치
