@@ -133,12 +133,18 @@ def finalize_local_output(dest_dir: Path) -> dict[str, Any]:
 
     layers_dir = dest_dir / "layers_png"
     layers_2k_dir = dest_dir / "layers_png_2k"
+    layers_4k_dir = dest_dir / "layers_png_4k"
 
     grid_path = build_layer_grid(layers_dir, manifest, dest_dir / "layers_grid.png")
     zip_path = build_layers_zip(layers_dir, dest_dir / "layers_png.zip")
     zip_2k_path = (
         build_layers_zip(layers_2k_dir, dest_dir / "layers_png_2k.zip")
         if layers_2k_dir.exists()
+        else None
+    )
+    zip_4k_path = (
+        build_layers_zip(layers_4k_dir, dest_dir / "layers_png_4k.zip")
+        if layers_4k_dir.exists()
         else None
     )
 
@@ -158,7 +164,9 @@ def finalize_local_output(dest_dir: Path) -> dict[str, Any]:
         "grid_path": str(grid_path) if grid_path else None,
         "zip_path": str(zip_path) if zip_path else None,
         "zip_2k_path": str(zip_2k_path) if zip_2k_path else None,
+        "zip_4k_path": str(zip_4k_path) if zip_4k_path else None,
         "layers_dir": str(layers_dir) if layers_dir.exists() else None,
         "layers_2k_dir": str(layers_2k_dir) if layers_2k_dir.exists() else None,
+        "layers_4k_dir": str(layers_4k_dir) if layers_4k_dir.exists() else None,
         "manifest": manifest,
     }

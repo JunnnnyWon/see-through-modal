@@ -23,6 +23,7 @@ from see_through_modal.config import (
     GPU_PROFILES,
     PRESETS,
     SUPPORTED_EXTENSIONS,
+    UPSCALE_PROFILES,
     DecomposeOptions,
 )
 
@@ -80,6 +81,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             resolution_depth=args.resolution_depth,
             inference_steps=args.steps,
             tblr_split=not args.no_tblr_split,
+            upscale_mode=args.upscale,
             upscale_2k=args.upscale_2k,
             include_depth_psd=not args.no_depth,
         )
@@ -122,6 +124,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
             print(f"  PNG ZIP      : {summary['zip_path']}")
         if summary["zip_2k_path"]:
             print(f"  2K PNG ZIP   : {summary['zip_2k_path']}")
+        if summary.get("zip_4k_path"):
+            print(f"  4K PNG ZIP   : {summary['zip_4k_path']}")
         if summary["grid_path"]:
             print(f"  Layer Grid   : {summary['grid_path']}")
 
@@ -214,9 +218,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_run.add_argument("--steps", type=int, default=None, help="Override inference steps")
     p_run.add_argument(
+        "--upscale",
+        choices=list(UPSCALE_PROFILES.keys()),
+        default=None,
+        help="Optional post-process anime upscale on GPU: none, 2x (2K), or 4x (4K)",
+    )
+    p_run.add_argument(
         "--upscale-2k",
         action="store_true",
-        help="Also upscale every PNG layer to crisp 2K on GPU with RealESRGAN Anime",
+        help="Shorthand for --upscale 2x (2K RealESRGAN Anime)",
     )
     p_run.add_argument("--no-depth", action="store_true", help="Skip saving _depth.psd")
     p_run.add_argument("--no-tblr-split", action="store_true", help="Disable L/R part splitting")

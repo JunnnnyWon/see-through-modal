@@ -14,8 +14,7 @@
 - **Modal 공식 OAuth 1회 로그인 (100% 본인 전용)** — 별도 토큰 복사 없이 Modal 공식 브라우저 로그인 한 번으로 연결됩니다. **클라우드에 공개 HTTP URL이 아예 생기지 않으며**, 로컬 Web UI(`http://127.0.0.1:8765`)가 본인 Modal 세션의 암호화 RPC로만 GPU 워커를 호출합니다.
 - **완벽한 `$0` 유휴 비용 (Scale-to-Zero)** — 클라우드에 CPU 웹 서버조차 띄우지 않습니다. "파츠 분리 시작"을 누른 30~60초 동안만 L40S GPU가 켜지고, 작업이 끝나면 60초 뒤 자동 종료됩니다.
 - **HuggingFace 가중치 영구 캐싱** — 최초 1회만 `see-through-cache` Modal Volume에 가중치(~10GB, 무료 티어 1 TiB/월 이내)를 받아두고, 두 번째 실행부터는 빠르게 추론합니다.
-- **브라우저 인터랙티브 레이어 뷰어** — 포토샵·클립스튜디오·Live2D Cubism을 열기 전에 브라우저 체커보드 위에서 분리된 16~23개 파츠를 켜고 끄거나 **단독(Solo)** 보기로 즉시 검수할 수 있습니다.
-- **선택형 2K 애니메 업스케일** — 토글 하나만 켜면 Modal GPU에서 `RealESRGAN_x4plus_anime_6B`(검은 테두리 할로 방지 적용)로 모든 투명 PNG를 2K로 함께 업스케일합니다.
+- **브라우저 인터랙티브 레이어 뷰어 & 실시간 파라미터 가이드** — 웹 UI에서 추론 해상도(`512`~`1536px` 최대치 자동 보호), 스텝 수(`10`~`60` 구간별 실시간 품질 설명 카드), 후처리 업스케일링(`사용 안 함` / `2x (2K)` / `4x (4K)`)을 자유롭게 선택하고, 분리된 16~23개 파츠를 체커보드 위에서 켜고 끄거나 **단독(Solo)** 보기로 즉시 검수할 수 있습니다.
 
 ---
 
@@ -89,8 +88,9 @@ see-through-modal run ./characters_folder/ --out ./results
 # 3) 빠른 프리뷰 (저가형 A10G GPU)
 see-through-modal run ./character.png --preset fast --gpu a10g
 
-# 4) 고품질 + GPU 2K 애니메 업스케일 동시 실행
-see-through-modal run ./character.png --preset high --upscale-2k
+# 4) 고품질 + 후처리 2x (2K) 또는 4x (4K) 애니메 업스케일 선택
+see-through-modal run ./character.png --preset high --upscale 2x
+see-through-modal run ./character.png --preset high --upscale 4x --gpu a100
 
 # 5) (선택) 모델 가중치만 미리 Modal Volume에 캐싱해두기
 see-through-modal warmup

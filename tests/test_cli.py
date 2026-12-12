@@ -22,12 +22,12 @@ def test_collect_inputs_single_and_dir(tmp_path: Path) -> None:
 def test_parser_run_options() -> None:
     parser = build_parser()
     args = parser.parse_args(
-        ["run", "char.png", "--preset", "high", "--gpu", "a100", "--upscale-2k", "--no-depth"]
+        ["run", "char.png", "--preset", "high", "--gpu", "a100", "--upscale", "4x", "--no-depth"]
     )
     assert args.command == "run"
     assert args.preset == "high"
     assert args.gpu == "a100"
-    assert args.upscale_2k is True
+    assert args.upscale == "4x"
     assert args.no_depth is True
 
 

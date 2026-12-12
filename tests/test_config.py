@@ -20,18 +20,25 @@ def test_preset_overrides() -> None:
     assert opts.gpu == "a100"
     assert opts.resolution == 1280
     assert opts.inference_steps == 40
+    assert opts.upscale_mode == "2x"
     assert opts.upscale_2k is True
+
+    opts_4k = DecomposeOptions.from_preset("standard", upscale_mode="4x")
+    assert opts_4k.upscale_mode == "4x"
+    assert opts_4k.upscale_2k is False
 
 
 @pytest.mark.parametrize(
     "kwargs",
     [
         {"resolution": 256},
+        {"resolution": 1600},
         {"resolution": 4096},
         {"resolution_depth": 128},
-        {"inference_steps": 1},
-        {"inference_steps": 500},
+        {"inference_steps": 5},
+        {"inference_steps": 65},
         {"gpu": "rtx4090"},
+        {"upscale_mode": "8x"},
     ],
 )
 def test_invalid_options_raise(kwargs: dict) -> None:

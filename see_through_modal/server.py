@@ -25,8 +25,17 @@ from see_through_modal.client import (
 )
 from see_through_modal.config import (
     GPU_PROFILES,
+    MAX_DEPTH_RESOLUTION,
+    MAX_RESOLUTION,
+    MAX_STEPS,
+    MIN_DEPTH_RESOLUTION,
+    MIN_RESOLUTION,
+    MIN_STEPS,
     PRESETS,
+    RECOMMENDED_MAX_RESOLUTION,
+    STEP_GUIDES,
     SUPPORTED_EXTENSIONS,
+    UPSCALE_PROFILES,
     DecomposeOptions,
 )
 
@@ -73,6 +82,17 @@ def create_app(default_output_dir: Path | None = None) -> FastAPI:
             "login_in_progress": login_running,
             "presets": [asdict(p) for p in PRESETS.values()],
             "gpus": [asdict(g) for g in GPU_PROFILES.values()],
+            "upscale_modes": [asdict(u) for u in UPSCALE_PROFILES.values()],
+            "step_guides": [asdict(s) for s in STEP_GUIDES],
+            "limits": {
+                "min_resolution": MIN_RESOLUTION,
+                "max_resolution": MAX_RESOLUTION,
+                "recommended_max_resolution": RECOMMENDED_MAX_RESOLUTION,
+                "min_depth_resolution": MIN_DEPTH_RESOLUTION,
+                "max_depth_resolution": MAX_DEPTH_RESOLUTION,
+                "min_steps": MIN_STEPS,
+                "max_steps": MAX_STEPS,
+            },
         }
 
     @app.post("/api/login")
@@ -88,6 +108,10 @@ def create_app(default_output_dir: Path | None = None) -> FastAPI:
         file: Annotated[UploadFile, File(...)],
         preset: Annotated[str, Form()] = "standard",
         gpu: Annotated[str, Form()] = "l40s",
+        resolution: Annotated[int | None, Form()] = None,
+        resolution_depth: Annotated[int | None, Form()] = None,
+        inference_steps: Annotated[int | None, Form()] = None,
+        upscale_mode: Annotated[str | None, Form()] = None,
         upscale_2k: Annotated[bool, Form()] = False,
         include_depth_psd: Annotated[bool, Form()] = True,
         tblr_split: Annotated[bool, Form()] = True,
@@ -105,7 +129,11 @@ def create_app(default_output_dir: Path | None = None) -> FastAPI:
             options = DecomposeOptions.from_preset(
                 preset,  # type: ignore[arg-type]
                 gpu=gpu,  # type: ignore[arg-type]
+                resolution=resolution,
+                resolution_depth=resolution_depth,
+                inference_steps=inference_steps,
                 tblr_split=tblr_split,
+                upscale_mode=upscale_mode,
                 upscale_2k=upscale_2k,
                 include_depth_psd=include_depth_psd,
             )
@@ -214,6 +242,7 @@ def create_app(default_output_dir: Path | None = None) -> FastAPI:
             "depth_psd": "depth_psd_path",
             "zip": "zip_path",
             "zip_2k": "zip_2k_path",
+            "zip_4k": "zip_4k_path",
             "grid": "grid_path",
         }
         if kind not in key_map:

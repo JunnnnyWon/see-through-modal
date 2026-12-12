@@ -33,7 +33,7 @@ ESRGAN_URL = (
     "https://github.com/xinntao/Real-ESRGAN/releases/download/"
     "v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth"
 )
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 
 app = modal.App(APP_NAME)
 cache_vol = modal.Volume.from_name(CACHE_VOLUME_NAME, create_if_missing=True)
@@ -140,13 +140,18 @@ def _bleed_rgb_into_transparent(rgba):
     return out
 
 
-def _upscale_layers_2k_cuda(layer_paths: list[Path], out_dir: Path) -> None:
-    """Alpha-safe 2x supersampled upscale (4x RealESRGAN_x4plus_anime_6B -> 2x Lanczos)."""
+def _upscale_layers_cuda(
+    layer_paths: list[Path], out_dir: Path, *, factor: int = 2
+) -> None:
+    """Alpha-safe RealESRGAN_x4plus_anime_6B upscale on CUDA (2x supersampled or 4x native)."""
     import cv2
     import numpy as np
     import torch
     from PIL import Image
     from spandrel import ModelLoader
+
+    if factor not in (2, 4):
+        raise ValueError(f"Unsupported upscale factor: {factor}")
 
     esrgan_dir = Path(CACHE_MOUNT) / "esrgan"
     esrgan_dir.mkdir(parents=True, exist_ok=True)
@@ -183,6 +188,8 @@ def _upscale_layers_2k_cuda(layer_paths: list[Path], out_dir: Path) -> None:
                         oy1:oy2, ox1:ox2
                     ]
         out4_u8 = np.clip(out4 * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        if factor == 4:
+            return out4_u8
         return np.asarray(
             Image.fromarray(out4_u8).resize((w * 2, h * 2), Image.Resampling.LANCZOS)
         )
@@ -191,24 +198,24 @@ def _upscale_layers_2k_cuda(layer_paths: list[Path], out_dir: Path) -> None:
         arr = np.asarray(Image.open(lp).convert("RGBA"))
         h, w = arr.shape[:2]
         ys, xs = np.where(arr[..., 3] > 2)
-        out = np.zeros((h * 2, w * 2, 4), dtype=np.uint8)
+        out = np.zeros((h * factor, w * factor, 4), dtype=np.uint8)
         if len(ys) > 0:
             roi_pad = 24
             y1, y2 = max(0, int(ys.min()) - roi_pad), min(h, int(ys.max()) + 1 + roi_pad)
             x1, x2 = max(0, int(xs.min()) - roi_pad), min(w, int(xs.max()) + 1 + roi_pad)
             roi = arr[y1:y2, x1:x2]
-            rgb_2x = run_tiled(_bleed_rgb_into_transparent(roi))
-            a_2x = np.clip(
+            rgb_up = run_tiled(_bleed_rgb_into_transparent(roi))
+            a_up = np.clip(
                 cv2.resize(
                     roi[..., 3],
-                    ((x2 - x1) * 2, (y2 - y1) * 2),
+                    ((x2 - x1) * factor, (y2 - y1) * factor),
                     interpolation=cv2.INTER_CUBIC,
                 ),
                 0,
                 255,
             ).astype(np.uint8)
-            out[y1 * 2 : y2 * 2, x1 * 2 : x2 * 2, :3] = rgb_2x
-            out[y1 * 2 : y2 * 2, x1 * 2 : x2 * 2, 3] = a_2x
+            out[y1 * factor : y2 * factor, x1 * factor : x2 * factor, :3] = rgb_up
+            out[y1 * factor : y2 * factor, x1 * factor : x2 * factor, 3] = a_up
         Image.fromarray(out).save(out_dir / lp.name)
 
 
@@ -220,7 +227,7 @@ def _run_seethrough_decompose(
     resolution_depth: int,
     inference_steps: int,
     tblr_split: bool,
-    upscale_2k: bool,
+    upscale_mode: str,
     include_depth_psd: bool,
     gpu_label: str,
 ) -> dict[str, Any]:
@@ -310,8 +317,10 @@ def _run_seethrough_decompose(
                 }
             )
 
-        if upscale_2k and exported_pngs:
-            _upscale_layers_2k_cuda(exported_pngs, output_dir / "layers_png_2k")
+        if upscale_mode == "2x" and exported_pngs:
+            _upscale_layers_cuda(exported_pngs, output_dir / "layers_png_2k", factor=2)
+        elif upscale_mode == "4x" and exported_pngs:
+            _upscale_layers_cuda(exported_pngs, output_dir / "layers_png_4k", factor=4)
 
         if not include_depth_psd:
             for dp in output_dir.glob("*_depth.psd"):
@@ -325,7 +334,8 @@ def _run_seethrough_decompose(
             "resolution_depth": resolution_depth,
             "inference_steps": inference_steps,
             "tblr_split": tblr_split,
-            "upscale_2k": upscale_2k,
+            "upscale_mode": upscale_mode,
+            "upscale_2k": upscale_mode == "2x",
             "canvas_width": int(canvas_w),
             "canvas_height": int(canvas_h),
             "psd_filename": main_psd_path.name,
@@ -353,7 +363,8 @@ def _run_seethrough_decompose(
             "height": int(canvas_h),
             "elapsed_sec": elapsed,
             "gpu": gpu_label,
-            "upscaled_2k": upscale_2k,
+            "upscale_mode": upscale_mode,
+            "upscaled_2k": upscale_mode == "2x",
             "version": APP_VERSION,
         }
 
@@ -376,7 +387,9 @@ class _BaseWorker:
         tblr_split: bool = True,
         upscale_2k: bool = False,
         include_depth_psd: bool = True,
+        upscale_mode: str | None = None,
     ) -> dict[str, Any]:
+        resolved_upscale = upscale_mode if upscale_mode is not None else ("2x" if upscale_2k else "none")
         return _run_seethrough_decompose(
             img_bytes=img_bytes,
             filename=filename,
@@ -384,7 +397,7 @@ class _BaseWorker:
             resolution_depth=resolution_depth,
             inference_steps=inference_steps,
             tblr_split=tblr_split,
-            upscale_2k=upscale_2k,
+            upscale_mode=resolved_upscale,
             include_depth_psd=include_depth_psd,
             gpu_label=self.gpu_label,
         )

@@ -173,6 +173,7 @@ def _invoke_worker_decompose(
         tblr_split=options.tblr_split,
         upscale_2k=options.upscale_2k,
         include_depth_psd=options.include_depth_psd,
+        upscale_mode=options.upscale_mode,
     )
 
 
@@ -197,12 +198,11 @@ def run_decompose(
         ensure_deployed(progress_cb=progress_cb)
 
     if progress_cb:
+        up_tag = f", +{opts.upscale_mode} upscale" if opts.upscale_mode != "none" else ""
         progress_cb(
             "running",
             f"Running See-through on Modal {GPU_PROFILES[opts.gpu].modal_spec} "
-            f"({opts.resolution}px, {opts.inference_steps} steps"
-            + (", +2K upscale" if opts.upscale_2k else "")
-            + ")...",
+            f"({opts.resolution}px, {opts.inference_steps} steps{up_tag})...",
         )
 
     try:
@@ -233,6 +233,7 @@ def run_decompose(
     summary["layer_count"] = res.get("layer_count", len(summary["manifest"].get("layers", [])))
     summary["width"] = res.get("width", summary["manifest"].get("canvas_width"))
     summary["height"] = res.get("height", summary["manifest"].get("canvas_height"))
+    summary["upscale_mode"] = res.get("upscale_mode", opts.upscale_mode)
     summary["upscaled_2k"] = bool(res.get("upscaled_2k", opts.upscale_2k))
     summary["original_path"] = str(target_dir / f"original_input{ext}")
     return summary

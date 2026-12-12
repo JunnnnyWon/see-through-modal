@@ -29,6 +29,20 @@ def test_index_and_status_endpoints(tmp_path: Path, monkeypatch) -> None:
     assert body["auth"]["authenticated"] is True
     assert len(body["presets"]) == 3
     assert len(body["gpus"]) == 3
+    assert [u["key"] for u in body["upscale_modes"]] == ["none", "2x", "4x"]
+    assert len(body["step_guides"]) == 4
+    assert body["limits"]["max_resolution"] == 1536
+
+
+def test_decompose_rejects_resolution_over_max(tmp_path: Path) -> None:
+    client = TestClient(create_app(default_output_dir=tmp_path))
+    r = client.post(
+        "/api/decompose",
+        files={"file": ("char.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        data={"resolution": "2048", "inference_steps": "30"},
+    )
+    assert r.status_code == 400
+    assert "1536" in r.json()["detail"]
 
 
 def test_decompose_upload_rejects_bad_extension(tmp_path: Path) -> None:
@@ -66,7 +80,13 @@ def test_decompose_job_lifecycle_and_downloads(tmp_path: Path) -> None:
         r = client.post(
             "/api/decompose",
             files={"file": ("hero.png", b"\x89PNG\r\n\x1a\n", "image/png")},
-            data={"preset": "standard", "gpu": "l40s", "upscale_2k": "true"},
+            data={
+                "preset": "standard",
+                "gpu": "l40s",
+                "resolution": "1280",
+                "inference_steps": "40",
+                "upscale_mode": "2x",
+            },
         )
         assert r.status_code == 200
         job_id = r.json()["job_id"]

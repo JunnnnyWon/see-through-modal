@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -44,7 +44,6 @@
       overflow: hidden;
     }
 
-    /* Top Header */
     header {
       height: 58px;
       padding: 0 22px;
@@ -134,7 +133,7 @@
       padding: 7px 12px;
       font-size: 12.5px;
       font-weight: 550;
-      transition: background 0.14s, border-color 0.14s, transform 0.08s;
+      transition: background 0.14s, border-color 0.14s;
     }
     button:hover:not(:disabled) {
       border-color: var(--border-strong);
@@ -162,23 +161,21 @@
       background: #2f3138;
     }
 
-    /* Main 2-column Studio Layout */
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 350px 1fr;
+      grid-template-columns: 380px 1fr;
       min-height: 0;
     }
 
-    /* Left Controls Sidebar */
     aside.controls {
       background: var(--surface);
       border-right: 1px solid var(--border);
-      padding: 18px;
+      padding: 16px 18px 24px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
 
     .auth-banner {
@@ -200,21 +197,31 @@
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      margin-bottom: 7px;
-      display: block;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .limit-tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--muted);
     }
 
     .dropzone {
       border: 1.5px dashed var(--border-strong);
       border-radius: var(--radius);
       background: var(--surface-alt);
-      min-height: 180px;
+      min-height: 160px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      padding: 14px;
+      padding: 12px;
       cursor: pointer;
       position: relative;
       transition: border-color 0.15s, background 0.15s;
@@ -226,7 +233,7 @@
     }
     .dropzone img.preview {
       max-width: 100%;
-      max-height: 210px;
+      max-height: 190px;
       border-radius: 8px;
       object-fit: contain;
       display: none;
@@ -235,16 +242,16 @@
     .dropzone.has-file .drop-empty { display: none; }
     .drop-empty strong {
       display: block;
-      font-size: 13.5px;
+      font-size: 13px;
       margin-bottom: 4px;
     }
     .drop-empty span {
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--muted);
     }
     .file-meta {
       margin-top: 6px;
-      font-size: 11.5px;
+      font-size: 11px;
       font-family: var(--mono);
       color: var(--muted);
       word-break: break-all;
@@ -255,19 +262,128 @@
       flex-direction: column;
       gap: 6px;
     }
-    select, input[type="text"] {
+    select, input[type="text"], input[type="number"] {
       width: 100%;
-      padding: 8px 10px;
+      padding: 7.5px 10px;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--ink);
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 8px;
       outline: none;
     }
-    select:focus, input[type="text"]:focus {
+    select:focus, input[type="text"]:focus, input[type="number"]:focus {
       border-color: var(--accent);
+    }
+
+    .param-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-alt);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 1fr 82px;
+      align-items: center;
+      gap: 10px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    input[type="number"].num-box {
+      font-family: var(--mono);
+      text-align: right;
+      padding: 5px 8px;
+      font-size: 12.5px;
+    }
+
+    .guide-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      padding: 9px 10px;
+      font-size: 11.8px;
+      line-height: 1.5;
+    }
+    .guide-card.warn {
+      background: var(--warn-soft);
+      border-color: #f2cf9e;
+      color: var(--warn);
+    }
+    .guide-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .guide-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 650;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #f2c4ba;
+      flex-shrink: 0;
+    }
+    .guide-badge.ok {
+      background: var(--ok-soft);
+      color: var(--ok);
+      border-color: #bfe4ce;
+    }
+    .guide-badge.warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: #f2cf9e;
+    }
+    .guide-title {
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .guide-desc {
+      color: var(--muted);
+      margin: 0;
+    }
+    .guide-card.warn .guide-desc { color: inherit; }
+
+    .subtle-note {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    details.step-table {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    details.step-table summary {
+      cursor: pointer;
+      font-weight: 550;
+      color: var(--ink);
+      user-select: none;
+    }
+    details.step-table ul {
+      margin: 7px 0 0 0;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      line-height: 1.45;
+    }
+
+    .inline-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
     }
 
     .toggle-row {
@@ -275,21 +391,21 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 9px 11px;
+      padding: 8px 10px;
       border: 1px solid var(--border);
       border-radius: 9px;
       background: var(--surface-alt);
-      font-size: 12.5px;
+      font-size: 12px;
     }
     .toggle-row small {
       display: block;
       color: var(--muted);
-      font-size: 11px;
+      font-size: 10.8px;
       margin-top: 2px;
     }
     .toggle-row input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
       accent-color: var(--accent);
       flex-shrink: 0;
     }
@@ -333,7 +449,6 @@
       word-break: break-word;
     }
 
-    /* Right Workspace Stage */
     section.stage {
       display: flex;
       flex-direction: column;
@@ -382,7 +497,7 @@
     }
 
     .empty-guide {
-      max-width: 460px;
+      max-width: 470px;
       text-align: left;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -459,7 +574,6 @@
       transition: opacity 0.12s ease;
     }
 
-    /* Right Layer Inspector Panel */
     aside.layers-panel {
       background: var(--surface);
       border-left: 1px solid var(--border);
@@ -574,24 +688,76 @@
         </div>
 
         <div class="field">
-          <span class="section-label">2. Quality Preset</span>
-          <select id="presetSelect"></select>
+          <span class="section-label">2. Preset &amp; GPU</span>
+          <div class="inline-2col">
+            <select id="presetSelect" title="Quick Preset"></select>
+            <select id="gpuSelect" title="Modal GPU"></select>
+          </div>
         </div>
 
-        <div class="field">
-          <span class="section-label">3. Modal GPU</span>
-          <select id="gpuSelect"></select>
-        </div>
-
-        <div class="field">
-          <span class="section-label">4. Options</span>
-          <label class="toggle-row">
-            <div>
-              <strong>2K 애니메 업스케일 (RealESRGAN)</strong>
-              <small>GPU에서 분리된 투명 PNG를 2배 선명하게 업스케일</small>
+        <!-- Custom Resolution Control with Hard Max Clamping -->
+        <div class="param-card">
+          <span class="section-label" style="margin-bottom:0;">
+            3. 추론 해상도 (Resolution)
+            <span id="resLimitTag" class="limit-tag">512 ~ 1536 px</span>
+          </span>
+          <div class="slider-row">
+            <input id="resSlider" type="range" min="512" max="1536" step="64" value="1280" />
+            <input id="resInput" class="num-box" type="number" min="512" max="1536" step="64" value="1280" />
+          </div>
+          <div id="resNotice" class="guide-card">
+            <div class="guide-head">
+              <span id="resBadge" class="guide-badge ok">권장 범위</span>
+              <span id="resTitle" class="guide-title">1280 × 1280 px (학습 기준)</span>
             </div>
-            <input id="upscale2k" type="checkbox" />
-          </label>
+            <p id="resDesc" class="guide-desc">See-through 학습 기준 해상도(1280px) 이내로 가장 안정적인 파츠 분리를 제공합니다.</p>
+          </div>
+          <div class="field" style="gap:4px;">
+            <span class="subtle-note">Depth 해상도 (깊이 순서 추정, 기본 768px 권장)</span>
+            <select id="depthSelect">
+              <option value="512">512 px (빠름 / VRAM 절약)</option>
+              <option value="768" selected>768 px (Marigold 학습 기준 · 권장)</option>
+              <option value="1024">1024 px (최대 Depth 해상도)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Custom Inference Steps Control with Live Step-by-Step Guide -->
+        <div class="param-card">
+          <span class="section-label" style="margin-bottom:0;">
+            4. 샘플링 스텝 (Inference Steps)
+            <span id="stepsLimitTag" class="limit-tag">10 ~ 60 steps</span>
+          </span>
+          <div class="slider-row">
+            <input id="stepsSlider" type="range" min="10" max="60" step="5" value="30" />
+            <input id="stepsInput" class="num-box" type="number" min="10" max="60" step="5" value="30" />
+          </div>
+          <div id="stepGuideCard" class="guide-card">
+            <div class="guide-head">
+              <span id="stepBadge" class="guide-badge ok">표준 · 권장</span>
+              <span id="stepTitle" class="guide-title">30 steps</span>
+            </div>
+            <p id="stepDesc" class="guide-desc"></p>
+          </div>
+          <span class="subtle-note">※ 스텝 수는 <strong>파츠 개수</strong>가 아니라 <strong>경계면 선명도와 가려진 영역 복원(인페인팅) 품질</strong>을 결정합니다.</span>
+          <details class="step-table">
+            <summary>전체 스텝 구간별 가이드 보기</summary>
+            <ul id="stepTableList"></ul>
+          </details>
+        </div>
+
+        <!-- Optional Post-process Upscaling Selector -->
+        <div class="param-card">
+          <span class="section-label" style="margin-bottom:0;">
+            5. 후처리 업스케일링 (선택)
+            <span id="upscaleOutDim" class="limit-tag">출력 1280px</span>
+          </span>
+          <select id="upscaleSelect"></select>
+          <p id="upscaleDesc" class="subtle-note" style="margin:0;"></p>
+        </div>
+
+        <div class="field">
+          <span class="section-label">6. Additional Options</span>
           <label class="toggle-row">
             <div>
               <strong>좌/우 파츠 자동 분리 (TBLR Split)</strong>
@@ -609,7 +775,7 @@
         </div>
 
         <div class="field">
-          <span class="section-label">5. Local Output Folder</span>
+          <span class="section-label">7. Local Output Folder</span>
           <input id="outputDirInput" type="text" placeholder="./output" />
         </div>
 
@@ -635,6 +801,7 @@
             <button id="dlPsdBtn" class="primary" disabled>PSD 다운로드</button>
             <button id="dlZipBtn" disabled>PNG ZIP</button>
             <button id="dlZip2kBtn" style="display:none;">2K PNG ZIP</button>
+            <button id="dlZip4kBtn" style="display:none;">4K PNG ZIP</button>
             <button id="openFolderBtn" disabled>출력 폴더 열기</button>
           </div>
         </div>
@@ -644,13 +811,13 @@
             <div id="emptyGuide" class="empty-guide">
               <h2>캐릭터 일러스트 자동 파츠 분리</h2>
               <p>
-                로컬 GPU나 복잡한 CUDA 세팅 없이, 본인 Modal 계정의 주문형 L40S GPU로
+                로컬 GPU나 복잡한 CUDA 세팅 없이, 본인 Modal 계정의 주문형 GPU로
                 <strong>See-through</strong>를 실행하고 PSD·투명 PNG를 바로 저장합니다.
               </p>
               <ul class="steps-list">
                 <li><span class="step-num">1</span><span><strong>완전 비공개:</strong> 클라우드에 공개 URL이 생기지 않으며 본인 Modal OAuth 세션으로만 통신합니다.</span></li>
                 <li><span class="step-num">2</span><span><strong>유휴 비용 $0:</strong> 작업이 끝나면 GPU가 자동 종료되며, 모델 가중치는 Volume에 캐시됩니다.</span></li>
-                <li><span class="step-num">3</span><span><strong>즉시 검수:</strong> 분리된 16~23개 파츠를 오른쪽 레이어 패널에서 켜고 끄며 바로 확인할 수 있습니다.</span></li>
+                <li><span class="step-num">3</span><span><strong>자유로운 품질 제어:</strong> 해상도(최대 1536px), 스텝 수, 후처리 2x/4x 업스케일링을 원하는 대로 조합하세요.</span></li>
               </ul>
             </div>
 
@@ -679,7 +846,99 @@
     let showingOriginal = false;
     let pollTimer = null;
 
+    let presetsMap = {};
+    let upscaleMap = {};
+    let stepGuides = [];
+    let limits = {
+      min_resolution: 512,
+      max_resolution: 1536,
+      recommended_max_resolution: 1280,
+      min_steps: 10,
+      max_steps: 60,
+    };
+
     const $ = (id) => document.getElementById(id);
+
+    function clampInt(val, min, max) {
+      const n = Number.parseInt(val, 10);
+      if (Number.isNaN(n)) return min;
+      return Math.max(min, Math.min(max, n));
+    }
+
+    function updateResolutionUI(clampedNote = '') {
+      const res = clampInt($('resInput').value, limits.min_resolution, limits.max_resolution);
+      $('resSlider').value = String(res);
+      $('resInput').value = String(res);
+
+      const gpu = $('gpuSelect').value;
+      const card = $('resNotice');
+      const badge = $('resBadge');
+      const title = $('resTitle');
+      const desc = $('resDesc');
+
+      if (res > limits.recommended_max_resolution) {
+        card.className = 'guide-card warn';
+        badge.className = 'guide-badge warn';
+        badge.textContent = '학습 기준 초과';
+        title.textContent = `${res} × ${res} px (최대 ${limits.max_resolution}px)`;
+        desc.textContent = (clampedNote ? clampedNote + ' · ' : '')
+          + '모델 학습 기준(1280px)을 초과해 VRAM 사용량이 커지며(A100 권장), 일부 일러스트에서 경계 중복이 발생할 수 있습니다.';
+      } else if (gpu === 'a10g' && res >= 1280) {
+        card.className = 'guide-card warn';
+        badge.className = 'guide-badge warn';
+        badge.textContent = 'VRAM 주의';
+        title.textContent = `${res} × ${res} px + A10G (24GB)`;
+        desc.textContent = 'A10G(24GB)에서는 1024px 이하를 권장합니다. 1280px 이상은 L40S 또는 A100을 선택하세요.';
+      } else {
+        card.className = 'guide-card';
+        badge.className = 'guide-badge ok';
+        badge.textContent = res === 1280 ? '권장 기준' : '안정 범위';
+        title.textContent = `${res} × ${res} px`;
+        desc.textContent = (clampedNote ? clampedNote + ' · ' : '')
+          + 'See-through 학습 기준(1280px) 이내로 가장 안정적인 파츠 분리를 제공합니다.';
+      }
+      updateUpscaleUI();
+    }
+
+    function updateStepsUI() {
+      const steps = clampInt($('stepsInput').value, limits.min_steps, limits.max_steps);
+      $('stepsSlider').value = String(steps);
+      $('stepsInput').value = String(steps);
+
+      const match = stepGuides.find((g) => steps >= g.min_steps && steps <= g.max_steps) || stepGuides[1];
+      if (!match) return;
+
+      const card = $('stepGuideCard');
+      const badge = $('stepBadge');
+      const isWarn = steps > 50;
+      const isOk = steps >= 21 && steps <= 35;
+
+      card.className = isWarn ? 'guide-card warn' : 'guide-card';
+      badge.className = isWarn ? 'guide-badge warn' : (isOk ? 'guide-badge ok' : 'guide-badge');
+      badge.textContent = match.badge;
+      $('stepTitle').textContent = `${steps} steps — ${match.title}`;
+      $('stepDesc').textContent = match.description;
+    }
+
+    function updateUpscaleUI() {
+      const mode = $('upscaleSelect').value || 'none';
+      const prof = upscaleMap[mode];
+      const res = clampInt($('resInput').value, limits.min_resolution, limits.max_resolution);
+      const mult = mode === '4x' ? 4 : (mode === '2x' ? 2 : 1);
+      const outDim = res * mult;
+      $('upscaleOutDim').textContent = `예상 출력 ${outDim} × ${outDim} px`;
+      $('upscaleDesc').textContent = prof ? prof.description : '';
+    }
+
+    function applyPreset(presetKey) {
+      const p = presetsMap[presetKey];
+      if (!p) return;
+      $('resInput').value = String(p.resolution);
+      $('depthSelect').value = String(p.resolution_depth);
+      $('stepsInput').value = String(p.inference_steps);
+      updateResolutionUI();
+      updateStepsUI();
+    }
 
     async function refreshStatus() {
       try {
@@ -706,21 +965,78 @@
         }
 
         if ($('presetSelect').options.length === 0) {
+          if (data.limits) {
+            limits = data.limits;
+            $('resSlider').min = String(limits.min_resolution);
+            $('resSlider').max = String(limits.max_resolution);
+            $('resInput').min = String(limits.min_resolution);
+            $('resInput').max = String(limits.max_resolution);
+            $('resLimitTag').textContent = `${limits.min_resolution} ~ ${limits.max_resolution} px (최대)`;
+            $('stepsSlider').min = String(limits.min_steps);
+            $('stepsSlider').max = String(limits.max_steps);
+            $('stepsInput').min = String(limits.min_steps);
+            $('stepsInput').max = String(limits.max_steps);
+            $('stepsLimitTag').textContent = `${limits.min_steps} ~ ${limits.max_steps} steps`;
+          }
+
           for (const p of data.presets) {
-            const opt = new Option(p.label, p.name);
-            $('presetSelect').add(opt);
+            presetsMap[p.name] = p;
+            $('presetSelect').add(new Option(p.label, p.name));
           }
           for (const g of data.gpus) {
-            const opt = new Option(g.label, g.key);
-            $('gpuSelect').add(opt);
+            $('gpuSelect').add(new Option(g.label, g.key));
           }
+          for (const u of (data.upscale_modes || [])) {
+            upscaleMap[u.key] = u;
+            $('upscaleSelect').add(new Option(u.label, u.key));
+          }
+
+          stepGuides = data.step_guides || [];
+          const listEl = $('stepTableList');
+          listEl.innerHTML = '';
+          for (const g of stepGuides) {
+            const li = document.createElement('li');
+            li.innerHTML = `<strong>${g.min_steps}~${g.max_steps} steps (${g.badge}):</strong> ${g.description}`;
+            listEl.appendChild(li);
+          }
+
           $('outputDirInput').value = data.default_output_dir || './output';
+          applyPreset($('presetSelect').value || 'standard');
         }
         updateRunButton();
       } catch (e) {
         console.error(e);
       }
     }
+
+    $('presetSelect').addEventListener('change', (e) => applyPreset(e.target.value));
+    $('gpuSelect').addEventListener('change', () => updateResolutionUI());
+    $('upscaleSelect').addEventListener('change', () => updateUpscaleUI());
+
+    $('resSlider').addEventListener('input', (e) => {
+      $('resInput').value = e.target.value;
+      updateResolutionUI();
+    });
+    $('resInput').addEventListener('change', (e) => {
+      const raw = Number.parseInt(e.target.value, 10);
+      let note = '';
+      if (!Number.isNaN(raw) && raw > limits.max_resolution) {
+        note = `최대 허용값 ${limits.max_resolution}px로 자동 제한됨`;
+      } else if (!Number.isNaN(raw) && raw < limits.min_resolution) {
+        note = `최소 허용값 ${limits.min_resolution}px로 자동 보정됨`;
+      }
+      // Snap to nearest 64px multiple inside bounds
+      const clamped = clampInt(raw, limits.min_resolution, limits.max_resolution);
+      const snapped = Math.min(limits.max_resolution, Math.max(limits.min_resolution, Math.round(clamped / 64) * 64));
+      $('resInput').value = String(snapped);
+      updateResolutionUI(note);
+    });
+
+    $('stepsSlider').addEventListener('input', (e) => {
+      $('stepsInput').value = e.target.value;
+      updateStepsUI();
+    });
+    $('stepsInput').addEventListener('change', () => updateStepsUI());
 
     function updateRunButton() {
       const running = pollTimer !== null;
@@ -749,7 +1065,6 @@
     $('loginBtn').addEventListener('click', triggerLogin);
     $('bannerLoginBtn').addEventListener('click', triggerLogin);
 
-    // Drag & Drop File Handling
     const dropzone = $('dropzone');
     const fileInput = $('fileInput');
 
@@ -787,11 +1102,19 @@
 
     $('runBtn').addEventListener('click', async () => {
       if (!selectedFile) return;
+      const resVal = clampInt($('resInput').value, limits.min_resolution, limits.max_resolution);
+      const stepsVal = clampInt($('stepsInput').value, limits.min_steps, limits.max_steps);
+      const depthVal = clampInt($('depthSelect').value, 256, 1024);
+      const upscaleMode = $('upscaleSelect').value || 'none';
+
       const fd = new FormData();
       fd.append('file', selectedFile);
       fd.append('preset', $('presetSelect').value);
       fd.append('gpu', $('gpuSelect').value);
-      fd.append('upscale_2k', $('upscale2k').checked ? 'true' : 'false');
+      fd.append('resolution', String(resVal));
+      fd.append('resolution_depth', String(depthVal));
+      fd.append('inference_steps', String(stepsVal));
+      fd.append('upscale_mode', upscaleMode);
       fd.append('tblr_split', $('tblrSplit').checked ? 'true' : 'false');
       fd.append('include_depth_psd', $('includeDepth').checked ? 'true' : 'false');
       fd.append('output_dir', $('outputDirInput').value);
@@ -858,9 +1181,9 @@
       showingOriginal = false;
 
       $('layerCountBadge').textContent = String(currentLayers.length);
-      $('stageMeta').textContent = `${res.width}×${res.height} · ${currentLayers.length} layers · ${res.gpu}`;
+      const upLabel = res.upscale_mode && res.upscale_mode !== 'none' ? ` · +${res.upscale_mode}` : '';
+      $('stageMeta').textContent = `${res.width}×${res.height} · ${currentLayers.length} layers · ${res.gpu}${upLabel}`;
 
-      // Build stacked layer DOM (back -> front)
       vp.innerHTML = '';
       const origImg = document.createElement('img');
       origImg.id = 'origOverlay';
@@ -877,7 +1200,6 @@
         vp.appendChild(im);
       }
 
-      // Build right layer list (Photoshop order: top-most layer first!)
       const listEl = $('layersList');
       listEl.innerHTML = '';
       for (const layer of [...currentLayers].reverse()) {
@@ -904,12 +1226,12 @@
         listEl.appendChild(row);
       }
 
-      // Enable toolbar actions
       $('toggleOriginalBtn').disabled = false;
       $('showAllBtn').disabled = false;
       $('dlPsdBtn').disabled = !res.psd_path;
       $('dlZipBtn').disabled = !res.zip_path;
       $('dlZip2kBtn').style.display = res.zip_2k_path ? 'inline-flex' : 'none';
+      $('dlZip4kBtn').style.display = res.zip_4k_path ? 'inline-flex' : 'none';
       $('openFolderBtn').disabled = false;
 
       syncLayerVisibility();
@@ -954,6 +1276,9 @@
     });
     $('dlZip2kBtn').addEventListener('click', () => {
       if (currentJobId) window.location.href = `/api/jobs/${currentJobId}/download/zip_2k`;
+    });
+    $('dlZip4kBtn').addEventListener('click', () => {
+      if (currentJobId) window.location.href = `/api/jobs/${currentJobId}/download/zip_4k`;
     });
     $('openFolderBtn').addEventListener('click', async () => {
       if (currentJobId) await fetch(`/api/jobs/${currentJobId}/open-folder`, { method: 'POST' });

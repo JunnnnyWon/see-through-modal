@@ -14,8 +14,7 @@ No local 24GB+ GPU, no CUDA/PyTorch dependency hell, no public URLs, and **`$0` 
 - **Modal Official OAuth Login (100% Private)** — Sign in once with Modal's official browser OAuth flow. **Zero public cloud URLs** are ever created — your local Web UI (`http://127.0.0.1:8765`) talks directly to your own Modal workspace over encrypted RPC.
 - **`$0` Idle Cost (True Scale-to-Zero)** — No cloud CPU web server is deployed. The L40S GPU spins up **only** during the 30–60 seconds of layer decomposition and shuts down automatically after 60 seconds idle.
 - **Persistent HuggingFace Cache** — Model weights (~10 GB) download once into your `see-through-cache` Modal Volume (free within Modal's 1 TiB/month volume tier) and load quickly on every subsequent run.
-- **Interactive Layer Inspector** — Inspect every separated part (`hair`, `face`, `irides-l/r`, `eyelash-l/r`, `topwear`, `bottomwear`, etc.) on a checkerboard canvas with visibility toggles & Solo mode before opening Photoshop, Clip Studio Paint, or Live2D Cubism.
-- **Optional 2K Anime Upscale** — Toggle `RealESRGAN_x4plus_anime_6B` (alpha-safe edge color bleeding, zero black halos) right on the Modal GPU.
+- **Interactive Layer Inspector & Live Parameter Guides** — Adjust inference resolution (`512`–`1536px` clamped), sampling steps (`10`–`60` with live step-by-step quality explanations), and optional post-process upscaling (`None` / `2x (2K)` / `4x (4K)`), then inspect every separated part on a checkerboard canvas with visibility toggles & Solo mode.
 
 ---
 
@@ -91,8 +90,9 @@ see-through-modal run ./my_characters/ --out ./results
 # Fast preview on budget A10G GPU
 see-through-modal run ./character.png --preset fast --gpu a10g
 
-# High detail + GPU 2K anime upscale on L40S
-see-through-modal run ./character.png --preset high --upscale-2k
+# High detail + GPU 2x (2K) or 4x (4K) post-process anime upscale
+see-through-modal run ./character.png --preset high --upscale 2x
+see-through-modal run ./character.png --preset high --upscale 4x --gpu a100
 
 # Optional: pre-download model weights into Modal Volume ahead of time
 see-through-modal warmup
