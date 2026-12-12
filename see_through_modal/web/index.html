@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>See-through Modal — Anime Layer Decomposition Studio</title>
+  <style>
+    :root {
+      --bg: #f6f5f1;
+      --surface: #ffffff;
+      --surface-alt: #faf9f6;
+      --border: #e5e2d9;
+      --border-strong: #cfcabe;
+      --ink: #191a1e;
+      --muted: #666870;
+      --accent: #d94e34;
+      --accent-hover: #bf3f27;
+      --accent-soft: #fdf0ed;
+      --ok: #1f7a4c;
+      --ok-soft: #eaf6ef;
+      --warn: #a65c00;
+      --warn-soft: #fff4e5;
+      --err: #b42318;
+      --err-soft: #fef3f2;
+      --radius: 12px;
+      --font: -apple-system, BlinkMacSystemFont, "Pretendard", "Inter", "Segoe UI", sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Top Header */
+    header {
+      height: 58px;
+      padding: 0 22px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--ink);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: -0.04em;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .badge-local {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .auth-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .auth-pill.ok {
+      color: var(--ok);
+      background: var(--ok-soft);
+      border-color: #bfe4ce;
+    }
+    .auth-pill.warn {
+      color: var(--warn);
+      background: var(--warn-soft);
+      border-color: #f4d2a1;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 550;
+      transition: background 0.14s, border-color 0.14s, transform 0.08s;
+    }
+    button:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--surface-alt);
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    button.dark {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #fff;
+    }
+    button.dark:hover:not(:disabled) {
+      background: #2f3138;
+    }
+
+    /* Main 2-column Studio Layout */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      min-height: 0;
+    }
+
+    /* Left Controls Sidebar */
+    aside.controls {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .auth-banner {
+      background: var(--warn-soft);
+      border: 1px solid #f2cf9e;
+      color: var(--warn);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      display: none;
+    }
+    .auth-banner.visible { display: block; }
+    .auth-banner p { margin: 0 0 8px 0; }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 7px;
+      display: block;
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface-alt);
+      min-height: 180px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 14px;
+      cursor: pointer;
+      position: relative;
+      transition: border-color 0.15s, background 0.15s;
+      overflow: hidden;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .dropzone img.preview {
+      max-width: 100%;
+      max-height: 210px;
+      border-radius: 8px;
+      object-fit: contain;
+      display: none;
+    }
+    .dropzone.has-file img.preview { display: block; }
+    .dropzone.has-file .drop-empty { display: none; }
+    .drop-empty strong {
+      display: block;
+      font-size: 13.5px;
+      margin-bottom: 4px;
+    }
+    .drop-empty span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .file-meta {
+      margin-top: 6px;
+      font-size: 11.5px;
+      font-family: var(--mono);
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    select, input[type="text"] {
+      width: 100%;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface-alt);
+      font-size: 12.5px;
+    }
+    .toggle-row small {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 2px;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    #runBtn {
+      width: 100%;
+      padding: 11px 14px;
+      font-size: 13.5px;
+      border-radius: 10px;
+    }
+
+    .status-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 12px;
+      background: var(--surface-alt);
+      display: none;
+    }
+    .status-box.visible { display: block; }
+    .status-box.error {
+      background: var(--err-soft);
+      border-color: #f5c2be;
+      color: var(--err);
+    }
+    .status-box.done {
+      background: var(--ok-soft);
+      border-color: #bfe4ce;
+      color: var(--ok);
+    }
+    .status-head {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .status-msg {
+      color: inherit;
+      opacity: 0.9;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    /* Right Workspace Stage */
+    section.stage {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .stage-bar {
+      height: 50px;
+      padding: 0 18px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .stage-bar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stage-meta {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .stage-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 270px;
+      min-height: 0;
+    }
+
+    .canvas-area {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .empty-guide {
+      max-width: 460px;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 26px;
+    }
+    .empty-guide h2 {
+      margin: 0 0 8px 0;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+    .empty-guide p {
+      margin: 0 0 16px 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .steps-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+    .steps-list li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      font-family: var(--mono);
+      font-size: 11px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .layer-viewport {
+      display: none;
+      position: relative;
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 1 / 1;
+      height: min(100%, 760px);
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      background-color: #ececef;
+      background-image:
+        linear-gradient(45deg, #dcdce2 25%, transparent 25%),
+        linear-gradient(-45deg, #dcdce2 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #dcdce2 75%),
+        linear-gradient(-45deg, transparent 75%, #dcdce2 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+      box-shadow: 0 10px 30px rgba(25, 26, 30, 0.06);
+    }
+    .layer-viewport.visible { display: block; }
+    .layer-viewport img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+
+    /* Right Layer Inspector Panel */
+    aside.layers-panel {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .layers-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 650;
+    }
+    .layers-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .layer-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .layer-item:hover {
+      background: var(--surface-alt);
+      border-color: var(--border);
+    }
+    .layer-item.solo {
+      background: var(--accent-soft);
+      border-color: #efc2b8;
+    }
+    .layer-item.hidden-layer {
+      opacity: 0.42;
+    }
+    .layer-thumb {
+      width: 30px;
+      height: 30px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: #ececef;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .layer-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .layer-idx {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+    .mini-btn {
+      padding: 2px 6px;
+      font-size: 10.5px;
+      border-radius: 5px;
+    }
+
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; overflow-y: auto; }
+      .stage-body { grid-template-columns: 1fr; }
+      aside.layers-panel { border-left: none; border-top: 1px solid var(--border); max-height: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <div class="brand">
+        <div class="brand-mark">ST</div>
+        <h1>See-through Modal</h1>
+        <span class="badge-local">127.0.0.1 Private · $0 Idle</span>
+      </div>
+      <div class="header-right">
+        <span id="authPill" class="auth-pill warn"><span class="dot"></span>Checking Modal...</span>
+        <button id="loginBtn" class="dark" style="display:none;">Modal OAuth Login</button>
+      </div>
+    </header>
+
+    <main>
+      <aside class="controls">
+        <div id="authBanner" class="auth-banner">
+          <p><strong>Modal 로그인이 필요합니다.</strong><br/>버튼을 누르면 Modal 공식 브라우저 OAuth 창이 열립니다. 로그인 1회 후 바로 GPU 파츠 분리를 실행할 수 있습니다.</p>
+          <button id="bannerLoginBtn" class="dark" style="width:100%;">Modal 공식 OAuth 로그인</button>
+        </div>
+
+        <div>
+          <span class="section-label">1. Character Illustration</span>
+          <div id="dropzone" class="dropzone">
+            <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp" hidden />
+            <img id="previewImg" class="preview" alt="Preview" />
+            <div class="drop-empty">
+              <strong>이미지를 드래그하거나 클릭해 선택</strong>
+              <span>PNG, JPG, WebP 지원 · 단색/투명 배경 권장</span>
+            </div>
+            <div id="fileMeta" class="file-meta"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="section-label">2. Quality Preset</span>
+          <select id="presetSelect"></select>
+        </div>
+
+        <div class="field">
+          <span class="section-label">3. Modal GPU</span>
+          <select id="gpuSelect"></select>
+        </div>
+
+        <div class="field">
+          <span class="section-label">4. Options</span>
+          <label class="toggle-row">
+            <div>
+              <strong>2K 애니메 업스케일 (RealESRGAN)</strong>
+              <small>GPU에서 분리된 투명 PNG를 2배 선명하게 업스케일</small>
+            </div>
+            <input id="upscale2k" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>좌/우 파츠 자동 분리 (TBLR Split)</strong>
+              <small>눈동자·속눈썹·눈썹을 좌/우 별도 레이어로 분리</small>
+            </div>
+            <input id="tblrSplit" type="checkbox" checked />
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Depth PSD 포함</strong>
+              <small>깊이 맵 레이어 PSD(`_depth.psd`) 함께 저장</small>
+            </div>
+            <input id="includeDepth" type="checkbox" checked />
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="section-label">5. Local Output Folder</span>
+          <input id="outputDirInput" type="text" placeholder="./output" />
+        </div>
+
+        <button id="runBtn" class="primary" disabled>파츠 분리 시작 (Run on Modal GPU)</button>
+
+        <div id="statusBox" class="status-box">
+          <div class="status-head">
+            <span id="statusStage">Running</span>
+            <span id="statusTimer">0.0s</span>
+          </div>
+          <div id="statusMsg" class="status-msg"></div>
+        </div>
+      </aside>
+
+      <section class="stage">
+        <div class="stage-bar">
+          <div class="stage-bar-group">
+            <button id="toggleOriginalBtn" disabled>원본 비교</button>
+            <button id="showAllBtn" disabled>전체 켜기</button>
+            <span id="stageMeta" class="stage-meta">Ready</span>
+          </div>
+          <div class="stage-bar-group">
+            <button id="dlPsdBtn" class="primary" disabled>PSD 다운로드</button>
+            <button id="dlZipBtn" disabled>PNG ZIP</button>
+            <button id="dlZip2kBtn" style="display:none;">2K PNG ZIP</button>
+            <button id="openFolderBtn" disabled>출력 폴더 열기</button>
+          </div>
+        </div>
+
+        <div class="stage-body">
+          <div class="canvas-area">
+            <div id="emptyGuide" class="empty-guide">
+              <h2>캐릭터 일러스트 자동 파츠 분리</h2>
+              <p>
+                로컬 GPU나 복잡한 CUDA 세팅 없이, 본인 Modal 계정의 주문형 L40S GPU로
+                <strong>See-through</strong>를 실행하고 PSD·투명 PNG를 바로 저장합니다.
+              </p>
+              <ul class="steps-list">
+                <li><span class="step-num">1</span><span><strong>완전 비공개:</strong> 클라우드에 공개 URL이 생기지 않으며 본인 Modal OAuth 세션으로만 통신합니다.</span></li>
+                <li><span class="step-num">2</span><span><strong>유휴 비용 $0:</strong> 작업이 끝나면 GPU가 자동 종료되며, 모델 가중치는 Volume에 캐시됩니다.</span></li>
+                <li><span class="step-num">3</span><span><strong>즉시 검수:</strong> 분리된 16~23개 파츠를 오른쪽 레이어 패널에서 켜고 끄며 바로 확인할 수 있습니다.</span></li>
+              </ul>
+            </div>
+
+            <div id="layerViewport" class="layer-viewport"></div>
+          </div>
+
+          <aside class="layers-panel">
+            <div class="layers-head">
+              <span>Layers</span>
+              <span id="layerCountBadge" style="font-family:var(--mono);color:var(--muted);">0</span>
+            </div>
+            <div id="layersList" class="layers-list"></div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let selectedFile = null;
+    let isAuthed = false;
+    let currentJobId = null;
+    let currentLayers = [];
+    let visibleSet = new Set();
+    let soloIndex = null;
+    let showingOriginal = false;
+    let pollTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        isAuthed = Boolean(data.auth && data.auth.authenticated);
+
+        const pill = $('authPill');
+        const loginBtn = $('loginBtn');
+        const banner = $('authBanner');
+
+        if (isAuthed) {
+          pill.className = 'auth-pill ok';
+          pill.innerHTML = `<span class="dot"></span>Modal: ${data.auth.profile || 'connected'}`;
+          loginBtn.style.display = 'none';
+          banner.classList.remove('visible');
+        } else {
+          pill.className = 'auth-pill warn';
+          pill.innerHTML = data.login_in_progress
+            ? '<span class="dot"></span>Waiting for Modal OAuth...'
+            : '<span class="dot"></span>Not logged in';
+          loginBtn.style.display = 'inline-flex';
+          banner.classList.add('visible');
+        }
+
+        if ($('presetSelect').options.length === 0) {
+          for (const p of data.presets) {
+            const opt = new Option(p.label, p.name);
+            $('presetSelect').add(opt);
+          }
+          for (const g of data.gpus) {
+            const opt = new Option(g.label, g.key);
+            $('gpuSelect').add(opt);
+          }
+          $('outputDirInput').value = data.default_output_dir || './output';
+        }
+        updateRunButton();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function updateRunButton() {
+      const running = pollTimer !== null;
+      $('runBtn').disabled = !selectedFile || !isAuthed || running;
+    }
+
+    async function triggerLogin() {
+      $('loginBtn').disabled = true;
+      $('bannerLoginBtn').disabled = true;
+      try {
+        await fetch('/api/login', { method: 'POST' });
+        const check = setInterval(async () => {
+          await refreshStatus();
+          if (isAuthed) {
+            clearInterval(check);
+            $('loginBtn').disabled = false;
+            $('bannerLoginBtn').disabled = false;
+          }
+        }, 1500);
+      } catch (e) {
+        $('loginBtn').disabled = false;
+        $('bannerLoginBtn').disabled = false;
+      }
+    }
+
+    $('loginBtn').addEventListener('click', triggerLogin);
+    $('bannerLoginBtn').addEventListener('click', triggerLogin);
+
+    // Drag & Drop File Handling
+    const dropzone = $('dropzone');
+    const fileInput = $('fileInput');
+
+    function setFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      const url = URL.createObjectURL(file);
+      $('previewImg').src = url;
+      dropzone.classList.add('has-file');
+      const kb = Math.round(file.size / 1024);
+      $('fileMeta').textContent = `${file.name} (${kb.toLocaleString()} KB)`;
+      updateRunButton();
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => setFile(e.target.files[0]));
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+
+    function setStatus(kind, stage, msg, sec) {
+      const box = $('statusBox');
+      box.className = 'status-box visible' + (kind ? ' ' + kind : '');
+      $('statusStage').textContent = stage;
+      $('statusTimer').textContent = sec != null ? `${sec.toFixed(1)}s` : '';
+      $('statusMsg').textContent = msg;
+    }
+
+    $('runBtn').addEventListener('click', async () => {
+      if (!selectedFile) return;
+      const fd = new FormData();
+      fd.append('file', selectedFile);
+      fd.append('preset', $('presetSelect').value);
+      fd.append('gpu', $('gpuSelect').value);
+      fd.append('upscale_2k', $('upscale2k').checked ? 'true' : 'false');
+      fd.append('tblr_split', $('tblrSplit').checked ? 'true' : 'false');
+      fd.append('include_depth_psd', $('includeDepth').checked ? 'true' : 'false');
+      fd.append('output_dir', $('outputDirInput').value);
+
+      setStatus('', 'Uploading', 'Uploading illustration to local worker...', 0);
+
+      try {
+        const res = await fetch('/api/decompose', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Failed to start job');
+        currentJobId = data.job_id;
+        startPolling(currentJobId);
+      } catch (err) {
+        setStatus('error', 'Error', err.message, 0);
+      }
+    });
+
+    function startPolling(jobId) {
+      if (pollTimer) clearInterval(pollTimer);
+      updateRunButton();
+      pollTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`/api/jobs/${jobId}`);
+          const job = await res.json();
+          if (job.status === 'done') {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            updateRunButton();
+            const r = job.result;
+            setStatus(
+              'done',
+              'Done',
+              `${r.layer_count} layers extracted on ${r.gpu} (${r.elapsed_sec}s) → ${r.output_dir}`,
+              job.elapsed_local_sec
+            );
+            renderJobResult(jobId, r);
+          } else if (job.status === 'error') {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            updateRunButton();
+            setStatus('error', 'Failed', job.error || 'Unknown error', job.elapsed_local_sec);
+          } else {
+            setStatus('', job.stage || 'Running', job.message || '', job.elapsed_local_sec);
+          }
+        } catch (err) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          updateRunButton();
+          setStatus('error', 'Error', err.message, 0);
+        }
+      }, 1000);
+      updateRunButton();
+    }
+
+    function renderJobResult(jobId, res) {
+      $('emptyGuide').style.display = 'none';
+      const vp = $('layerViewport');
+      vp.classList.add('visible');
+      vp.style.aspectRatio = `${res.width || 1} / ${res.height || 1}`;
+
+      currentLayers = (res.manifest && res.manifest.layers) ? res.manifest.layers : [];
+      visibleSet = new Set(currentLayers.map((l) => l.index));
+      soloIndex = null;
+      showingOriginal = false;
+
+      $('layerCountBadge').textContent = String(currentLayers.length);
+      $('stageMeta').textContent = `${res.width}×${res.height} · ${currentLayers.length} layers · ${res.gpu}`;
+
+      // Build stacked layer DOM (back -> front)
+      vp.innerHTML = '';
+      const origImg = document.createElement('img');
+      origImg.id = 'origOverlay';
+      origImg.src = `/api/jobs/${jobId}/original`;
+      origImg.style.opacity = '0';
+      origImg.style.zIndex = '999';
+      vp.appendChild(origImg);
+
+      for (const layer of currentLayers) {
+        const im = document.createElement('img');
+        im.dataset.layerIndex = String(layer.index);
+        im.src = `/api/jobs/${jobId}/layer/${encodeURIComponent(layer.filename)}`;
+        im.style.zIndex = String(layer.index + 1);
+        vp.appendChild(im);
+      }
+
+      // Build right layer list (Photoshop order: top-most layer first!)
+      const listEl = $('layersList');
+      listEl.innerHTML = '';
+      for (const layer of [...currentLayers].reverse()) {
+        const row = document.createElement('div');
+        row.className = 'layer-item';
+        row.dataset.layerIndex = String(layer.index);
+        row.innerHTML = `
+          <img class="layer-thumb" src="/api/jobs/${jobId}/layer/${encodeURIComponent(layer.filename)}" alt="" />
+          <span class="layer-idx">${String(layer.index).padStart(2, '0')}</span>
+          <span class="layer-name" title="${layer.name}">${layer.name}</span>
+          <button class="mini-btn solo-btn" title="Solo this layer">Solo</button>
+        `;
+        row.addEventListener('click', (e) => {
+          if (e.target.classList.contains('solo-btn')) {
+            e.stopPropagation();
+            soloIndex = (soloIndex === layer.index) ? null : layer.index;
+          } else {
+            soloIndex = null;
+            if (visibleSet.has(layer.index)) visibleSet.delete(layer.index);
+            else visibleSet.add(layer.index);
+          }
+          syncLayerVisibility();
+        });
+        listEl.appendChild(row);
+      }
+
+      // Enable toolbar actions
+      $('toggleOriginalBtn').disabled = false;
+      $('showAllBtn').disabled = false;
+      $('dlPsdBtn').disabled = !res.psd_path;
+      $('dlZipBtn').disabled = !res.zip_path;
+      $('dlZip2kBtn').style.display = res.zip_2k_path ? 'inline-flex' : 'none';
+      $('openFolderBtn').disabled = false;
+
+      syncLayerVisibility();
+    }
+
+    function syncLayerVisibility() {
+      const vp = $('layerViewport');
+      const orig = $('origOverlay');
+      if (orig) orig.style.opacity = showingOriginal ? '1' : '0';
+      $('toggleOriginalBtn').classList.toggle('dark', showingOriginal);
+
+      for (const im of vp.querySelectorAll('img[data-layer-index]')) {
+        const idx = Number(im.dataset.layerIndex);
+        const on = soloIndex !== null ? idx === soloIndex : visibleSet.has(idx);
+        im.style.opacity = (!showingOriginal && on) ? '1' : '0';
+      }
+      for (const row of $('layersList').querySelectorAll('.layer-item')) {
+        const idx = Number(row.dataset.layerIndex);
+        const isSolo = soloIndex === idx;
+        const on = soloIndex !== null ? isSolo : visibleSet.has(idx);
+        row.classList.toggle('solo', isSolo);
+        row.classList.toggle('hidden-layer', !on);
+      }
+    }
+
+    $('toggleOriginalBtn').addEventListener('click', () => {
+      showingOriginal = !showingOriginal;
+      syncLayerVisibility();
+    });
+    $('showAllBtn').addEventListener('click', () => {
+      soloIndex = null;
+      showingOriginal = false;
+      visibleSet = new Set(currentLayers.map((l) => l.index));
+      syncLayerVisibility();
+    });
+
+    $('dlPsdBtn').addEventListener('click', () => {
+      if (currentJobId) window.location.href = `/api/jobs/${currentJobId}/download/psd`;
+    });
+    $('dlZipBtn').addEventListener('click', () => {
+      if (currentJobId) window.location.href = `/api/jobs/${currentJobId}/download/zip`;
+    });
+    $('dlZip2kBtn').addEventListener('click', () => {
+      if (currentJobId) window.location.href = `/api/jobs/${currentJobId}/download/zip_2k`;
+    });
+    $('openFolderBtn').addEventListener('click', async () => {
+      if (currentJobId) await fetch(`/api/jobs/${currentJobId}/open-folder`, { method: 'POST' });
+    });
+
+    refreshStatus();
+  </script>
+</body>
+</html>

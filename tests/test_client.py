@@ -1,0 +1,126 @@
+"""Tests for Modal OAuth detection, auto-deploy state, and RPC client."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from see_through_modal import __version__
+from see_through_modal.client import (
+    ModalAuthError,
+    get_modal_auth_status,
+    is_deploy_needed,
+    run_decompose,
+)
+from tests.test_postprocess import _make_sample_archive
+
+
+def test_auth_status_from_modal_toml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MODAL_TOKEN_ID", raising=False)
+    monkeypatch.delenv("MODAL_TOKEN_SECRET", raising=False)
+    cfg = tmp_path / ".modal.toml"
+    cfg.write_text(
+        '[my-workspace]\ntoken_id = "ak-test"\ntoken_secret = "as-secret"\nactive = true\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(cfg))
+
+    status = get_modal_auth_status()
+    assert status == {"authenticated": True, "profile": "my-workspace", "source": "config"}
+
+
+def test_auth_status_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MODAL_TOKEN_ID", raising=False)
+    monkeypatch.delenv("MODAL_TOKEN_SECRET", raising=False)
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(tmp_path / "nonexistent.toml"))
+
+    status = get_modal_auth_status()
+    assert status["authenticated"] is False
+
+
+def test_run_decompose_requires_auth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MODAL_TOKEN_ID", raising=False)
+    monkeypatch.delenv("MODAL_TOKEN_SECRET", raising=False)
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(tmp_path / "missing.toml"))
+
+    with pytest.raises(ModalAuthError):
+        run_decompose(img_bytes=b"fake", filename="a.png", output_dir=tmp_path)
+
+
+def test_run_decompose_mocks_modal_rpc_and_saves_outputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MODAL_TOKEN_ID", "ak-test")
+    monkeypatch.setenv("MODAL_TOKEN_SECRET", "as-secret")
+
+    fake_res = {
+        "archive": _make_sample_archive(include_2k=False),
+        "layer_count": 2,
+        "width": 64,
+        "height": 64,
+        "elapsed_sec": 12.3,
+        "gpu": "L40S",
+        "upscaled_2k": False,
+        "version": __version__,
+    }
+
+    with (
+        patch("see_through_modal.client.ensure_deployed", return_value=False) as mock_dep,
+        patch("see_through_modal.client._invoke_worker_decompose", return_value=fake_res),
+    ):
+        stages: list[str] = []
+        summary = run_decompose(
+            img_bytes=b"\x89PNG\r\n\x1a\n",
+            filename="cute cat.png",
+            output_dir=tmp_path,
+            progress_cb=lambda s, _m: stages.append(s),
+        )
+
+    mock_dep.assert_called_once()
+    assert "running" in stages and "saving" in stages
+    assert summary["layer_count"] == 2
+    assert Path(summary["psd_path"]).exists()
+    assert Path(summary["zip_path"]).exists()
+    assert Path(summary["original_path"]).exists()
+
+
+def test_is_deploy_needed_reads_state_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state_file = tmp_path / "deployed_version"
+    monkeypatch.setattr("see_through_modal.client._deployed_version_file", lambda: state_file)
+    assert is_deploy_needed() is True
+    state_file.write_text(__version__, encoding="utf-8")
+    assert is_deploy_needed() is False
+
+
+def test_run_decompose_retries_once_on_not_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MODAL_TOKEN_ID", "ak-test")
+    monkeypatch.setenv("MODAL_TOKEN_SECRET", "as-secret")
+
+    class NotFoundError(Exception):
+        pass
+
+    fake_res = {
+        "archive": _make_sample_archive(),
+        "layer_count": 2,
+        "width": 64,
+        "height": 64,
+        "elapsed_sec": 5.0,
+        "gpu": "L40S",
+        "upscaled_2k": False,
+    }
+    invoker = MagicMock(side_effect=[NotFoundError("App not found"), fake_res])
+
+    with (
+        patch("see_through_modal.client.ensure_deployed", return_value=False),
+        patch("see_through_modal.client.deploy_modal_app") as mock_redeploy,
+        patch("see_through_modal.client._invoke_worker_decompose", invoker),
+    ):
+        summary = run_decompose(img_bytes=b"png", filename="test.png", output_dir=tmp_path)
+
+    mock_redeploy.assert_called_once()
+    assert invoker.call_count == 2
+    assert summary["layer_count"] == 2

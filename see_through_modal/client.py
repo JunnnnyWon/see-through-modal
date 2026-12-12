@@ -1,0 +1,238 @@
+"""Local Modal OAuth auth check, auto-deploy manager, and private RPC client."""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import modal
+
+try:
+    import tomllib
+except ImportError:  # pragma: no cover - Python 3.10 fallback
+    import tomli as tomllib  # type: ignore[no-redef]
+
+from see_through_modal import APP_NAME, __version__
+from see_through_modal.config import GPU_PROFILES, DecomposeOptions
+from see_through_modal.postprocess import extract_archive_safely, finalize_local_output
+
+ProgressCallback = Callable[[str, str], None]
+
+
+class ModalAuthError(RuntimeError):
+    """Raised when the user has not completed Modal OAuth login yet."""
+
+
+def _state_dir() -> Path:
+    d = Path.home() / ".config" / "see-through-modal"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _deployed_version_file() -> Path:
+    return _state_dir() / "deployed_version"
+
+
+def get_modal_auth_status() -> dict[str, Any]:
+    """Inspect local Modal OAuth credentials without ever reading/exposing secrets."""
+    if os.environ.get("MODAL_TOKEN_ID") and os.environ.get("MODAL_TOKEN_SECRET"):
+        return {
+            "authenticated": True,
+            "profile": os.environ.get("MODAL_PROFILE") or "env",
+            "source": "env",
+        }
+
+    cfg_path = Path(os.environ.get("MODAL_CONFIG_PATH") or (Path.home() / ".modal.toml"))
+    if not cfg_path.exists():
+        return {"authenticated": False, "profile": None, "source": None}
+
+    try:
+        data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"authenticated": False, "profile": None, "source": None}
+
+    active_profile: str | None = None
+    fallback_profile: str | None = None
+    for name, section in data.items():
+        if not isinstance(section, dict):
+            continue
+        if section.get("token_id") and section.get("token_secret"):
+            if section.get("active"):
+                active_profile = name
+                break
+            if fallback_profile is None:
+                fallback_profile = name
+
+    chosen = active_profile or fallback_profile
+    return {
+        "authenticated": chosen is not None,
+        "profile": chosen,
+        "source": "config" if chosen else None,
+    }
+
+
+def get_deployed_version() -> str | None:
+    vf = _deployed_version_file()
+    if not vf.exists():
+        return None
+    val = vf.read_text(encoding="utf-8").strip()
+    return val or None
+
+
+def is_deploy_needed() -> bool:
+    return get_deployed_version() != __version__
+
+
+def _modal_app_file() -> Path:
+    return Path(__file__).resolve().parent / "modal_app.py"
+
+
+def deploy_modal_app(progress_cb: ProgressCallback | None = None) -> str:
+    """Deploy the private Modal GPU app into the user's own Modal workspace."""
+    auth = get_modal_auth_status()
+    if not auth["authenticated"]:
+        raise ModalAuthError(
+            "Modal account not connected. Run `see-through-modal login` (or `modal setup`) first."
+        )
+
+    if progress_cb:
+        progress_cb("deploying", "Deploying private See-through GPU worker to your Modal workspace...")
+
+    cmd = [sys.executable, "-m", "modal", "deploy", str(_modal_app_file())]
+    proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()[-1500:]
+        raise RuntimeError(f"Modal deploy failed (exit {proc.returncode}):\n{detail}")
+
+    _deployed_version_file().write_text(__version__, encoding="utf-8")
+    return (proc.stdout or "").strip()
+
+
+def ensure_deployed(
+    *, force: bool = False, progress_cb: ProgressCallback | None = None
+) -> bool:
+    """Deploy automatically if never deployed or package version changed."""
+    if not force and not is_deploy_needed():
+        return False
+    deploy_modal_app(progress_cb=progress_cb)
+    return True
+
+
+def launch_modal_oauth_login() -> subprocess.Popen[str]:
+    """Launch Modal's official browser OAuth login (`modal token new`) in background."""
+    return subprocess.Popen(
+        [sys.executable, "-m", "modal", "token", "new"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def _safe_folder_stem(filename: str) -> str:
+    stem = Path(filename).stem
+    safe = re.sub(r"[^a-zA-Z0-9._-]+", "_", stem).strip("._-")
+    return safe or "character"
+
+
+def _invoke_worker_decompose(
+    *,
+    img_bytes: bytes,
+    filename: str,
+    options: DecomposeOptions,
+) -> dict[str, Any]:
+    profile = GPU_PROFILES[options.gpu]
+    worker_cls = modal.Cls.from_name(APP_NAME, profile.cls_name)
+    worker = worker_cls()
+    return worker.decompose.remote(
+        img_bytes=img_bytes,
+        filename=filename,
+        resolution=options.resolution,
+        resolution_depth=options.resolution_depth,
+        inference_steps=options.inference_steps,
+        tblr_split=options.tblr_split,
+        upscale_2k=options.upscale_2k,
+        include_depth_psd=options.include_depth_psd,
+    )
+
+
+def run_decompose(
+    *,
+    img_bytes: bytes,
+    filename: str,
+    output_dir: Path,
+    options: DecomposeOptions | None = None,
+    auto_deploy: bool = True,
+    progress_cb: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    """Run See-through on the user's private Modal GPU worker and save outputs locally."""
+    opts = (options or DecomposeOptions()).validate()
+    auth = get_modal_auth_status()
+    if not auth["authenticated"]:
+        raise ModalAuthError(
+            "Modal account not connected. Run `see-through-modal login` (or `modal setup`) first."
+        )
+
+    if auto_deploy:
+        ensure_deployed(progress_cb=progress_cb)
+
+    if progress_cb:
+        progress_cb(
+            "running",
+            f"Running See-through on Modal {GPU_PROFILES[opts.gpu].modal_spec} "
+            f"({opts.resolution}px, {opts.inference_steps} steps"
+            + (", +2K upscale" if opts.upscale_2k else "")
+            + ")...",
+        )
+
+    try:
+        res = _invoke_worker_decompose(img_bytes=img_bytes, filename=filename, options=opts)
+    except Exception as exc:
+        # If the user deleted the app on Modal dashboard, auto-redeploy once cleanly
+        exc_name = type(exc).__name__
+        if auto_deploy and ("NotFoundError" in exc_name or "not found" in str(exc).lower()):
+            deploy_modal_app(progress_cb=progress_cb)
+            if progress_cb:
+                progress_cb("running", "Retrying See-through inference after redeploy...")
+            res = _invoke_worker_decompose(img_bytes=img_bytes, filename=filename, options=opts)
+        else:
+            raise
+
+    if progress_cb:
+        progress_cb("saving", "Extracting PSD, transparent PNG layers, and preview grid...")
+
+    target_dir = output_dir / _safe_folder_stem(filename)
+    extract_archive_safely(res["archive"], target_dir)
+    # Also save original input image alongside outputs for side-by-side comparison in Web UI
+    ext = Path(filename).suffix.lower() or ".png"
+    (target_dir / f"original_input{ext}").write_bytes(img_bytes)
+
+    summary = finalize_local_output(target_dir)
+    summary["elapsed_sec"] = res.get("elapsed_sec")
+    summary["gpu"] = res.get("gpu", GPU_PROFILES[opts.gpu].modal_spec)
+    summary["layer_count"] = res.get("layer_count", len(summary["manifest"].get("layers", [])))
+    summary["width"] = res.get("width", summary["manifest"].get("canvas_width"))
+    summary["height"] = res.get("height", summary["manifest"].get("canvas_height"))
+    summary["upscaled_2k"] = bool(res.get("upscaled_2k", opts.upscale_2k))
+    summary["original_path"] = str(target_dir / f"original_input{ext}")
+    return summary
+
+
+def run_warmup(
+    *, include_upscaler: bool = True, progress_cb: ProgressCallback | None = None
+) -> dict[str, Any]:
+    """Pre-download model checkpoints into the user's `see-through-cache` Modal Volume."""
+    auth = get_modal_auth_status()
+    if not auth["authenticated"]:
+        raise ModalAuthError(
+            "Modal account not connected. Run `see-through-modal login` (or `modal setup`) first."
+        )
+    ensure_deployed(progress_cb=progress_cb)
+    if progress_cb:
+        progress_cb("warming", "Downloading See-through weights into Modal Volume cache...")
+    fn = modal.Function.from_name(APP_NAME, "warmup_models")
+    return fn.remote(include_upscaler=include_upscaler)
