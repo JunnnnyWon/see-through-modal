@@ -5,6 +5,7 @@ cd "$(dirname "$0")" || exit 1
 
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
+export SEE_THROUGH_LAUNCHER_ACTIVE=1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 echo "=================================================="
@@ -53,6 +54,9 @@ if [ ! -x ".venv/bin/python" ]; then
     echo
 fi
 
+# Auto-update from GitHub (skips quietly if offline or SEE_THROUGH_MODAL_NO_UPDATE=1)
+".venv/bin/python" -m see_through_modal update --quiet
+
 # Check if already logged into Modal; if not, automatically launch official Modal OAuth in browser first
 if ! ".venv/bin/python" -c "from see_through_modal.client import get_modal_auth_status; raise SystemExit(0 if get_modal_auth_status()['authenticated'] else 1)" >/dev/null 2>&1; then
     echo "[Modal OAuth] First-time Modal sign-in detected."
@@ -71,14 +75,24 @@ if ! ".venv/bin/python" -c "from see_through_modal.client import get_modal_auth_
     fi
 fi
 
-echo "Starting private local Web UI at http://127.0.0.1:8765 ..."
-echo "(Close this window or press Ctrl+C to stop.)"
-echo
-".venv/bin/python" -m see_through_modal
-STATUS=$?
-if [ "$STATUS" -ne 0 ]; then
+while true; do
+    echo "Starting private local Web UI at http://127.0.0.1:8765 ..."
+    echo "(Close this window or press Ctrl+C to stop.)"
     echo
-    echo "[ERROR] see-through-modal exited unexpectedly (code $STATUS)."
-    read -r -p "Press Enter to close..."
-    exit "$STATUS"
-fi
+    ".venv/bin/python" -m see_through_modal
+    STATUS=$?
+    if [ "$STATUS" -eq 75 ]; then
+        echo
+        echo "[Update] Restarting Web UI with the latest version..."
+        echo
+        export SEE_THROUGH_NO_AUTO_BROWSER=1
+        continue
+    fi
+    if [ "$STATUS" -ne 0 ]; then
+        echo
+        echo "[ERROR] see-through-modal exited unexpectedly (code $STATUS)."
+        read -r -p "Press Enter to close..."
+        exit "$STATUS"
+    fi
+    break
+done

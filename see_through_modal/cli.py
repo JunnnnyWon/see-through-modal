@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import threading
 import time
@@ -26,6 +27,13 @@ from see_through_modal.config import (
     SUPPORTED_EXTENSIONS,
     UPSCALE_PROFILES,
     DecomposeOptions,
+)
+from see_through_modal.updater import (
+    ENV_NO_AUTO_BROWSER,
+    RESTART_EXIT_CODE,
+    check_for_updates,
+    is_auto_update_disabled,
+    perform_update,
 )
 
 
@@ -53,7 +61,16 @@ def _cmd_web(args: argparse.Namespace) -> int:
     from see_through_modal.server import create_app
 
     output_dir = Path(args.out).resolve()
-    app = create_app(default_output_dir=output_dir)
+    restart_state = {"requested": False}
+    server_holder: dict[str, uvicorn.Server | None] = {"server": None}
+
+    def _request_restart() -> None:
+        restart_state["requested"] = True
+        srv = server_holder["server"]
+        if srv is not None:
+            srv.should_exit = True
+
+    app = create_app(default_output_dir=output_dir, on_restart_request=_request_restart)
     url = f"http://127.0.0.1:{args.port}"
 
     print(f"see-through-modal v{__version__}")
@@ -61,15 +78,19 @@ def _cmd_web(args: argparse.Namespace) -> int:
     print(f"  Output folder: {output_dir}")
     print("  Press Ctrl+C to stop.\n")
 
-    if not args.no_browser:
+    auto_open = (not args.no_browser) and (os.environ.get(ENV_NO_AUTO_BROWSER) != "1")
+    if auto_open:
         def _open() -> None:
             time.sleep(0.8)
             webbrowser.open(url)
 
         threading.Thread(target=_open, daemon=True).start()
 
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
-    return 0
+    config = uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning")
+    server = uvicorn.Server(config)
+    server_holder["server"] = server
+    server.run()
+    return RESTART_EXIT_CODE if restart_state["requested"] else 0
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
@@ -194,6 +215,45 @@ def _cmd_status(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_update(args: argparse.Namespace) -> int:
+    if args.quiet and is_auto_update_disabled():
+        return 0
+
+    if args.check:
+        info = check_for_updates()
+        if not info["ok"]:
+            if not args.quiet:
+                print(f"Update check failed: {info['error']}", file=sys.stderr)
+            return 0 if args.quiet else 1
+        if info["update_available"]:
+            print(
+                f"Update available: v{info['current_version']} -> v{info['latest_version']} "
+                f"(install mode: {info['install_mode']})"
+            )
+        elif not args.quiet:
+            print(f"Already up to date (v{info['current_version']}).")
+        return 0
+
+    res = perform_update(force=args.force)
+    if res["updated"]:
+        print(f"[Update] {res['message']}")
+        if res.get("deps_reinstalled"):
+            print("[Update] Updated Python dependencies in .venv.")
+        return 0
+
+    if args.quiet:
+        # Never block launcher startup on network failures or dirty dev repos
+        if res.get("status") == "dirty_repo":
+            print("[Update] Skipped auto-update (uncommitted local git changes detected).")
+        return 0
+
+    if res["ok"]:
+        print(res["message"])
+        return 0
+    print(f"Update error: {res['message']}", file=sys.stderr)
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="see-through-modal",
@@ -270,6 +330,19 @@ def build_parser() -> argparse.ArgumentParser:
     # Status
     p_status = sub.add_parser("status", help="Show Modal authentication and deploy status")
     p_status.set_defaults(func=_cmd_status)
+
+    # Update
+    p_update = sub.add_parser("update", help="Check and apply updates from GitHub")
+    p_update.add_argument("--check", action="store_true", help="Only check for updates")
+    p_update.add_argument(
+        "--force", action="store_true", help="Force re-sync latest main even if version matches"
+    )
+    p_update.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Quiet startup mode (never fails on offline/dirty repo)",
+    )
+    p_update.set_defaults(func=_cmd_update)
 
     return parser
 

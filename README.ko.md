@@ -10,7 +10,7 @@
 
 ## 주요 특징
 
-- **윈도우 원클릭 실행 (`run_windows.bat`)** — `git`이나 터미널 명령어를 몰라도 GitHub ZIP을 풀고 **`run_windows.bat` 더블클릭 한 번**으로 자동 설치 및 브라우저 Web UI 실행이 끝납니다.
+- **윈도우 원클릭 실행 (`run_windows.bat`) & 자동 업데이트** — `git`이나 터미널 명령어를 몰라도 GitHub ZIP을 풀고 **`run_windows.bat` 더블클릭 한 번**으로 자동 설치·최신 버전 자동 업데이트·브라우저 Web UI 실행이 끝납니다. (Web UI 상단 원클릭 업데이트 버튼 및 `see-through-modal update` CLI도 지원)
 - **Modal 공식 OAuth 1회 로그인 (100% 본인 전용)** — 별도 토큰 복사 없이 Modal 공식 브라우저 로그인 한 번으로 연결됩니다. **클라우드에 공개 HTTP URL이 아예 생기지 않으며**, 로컬 Web UI(`http://127.0.0.1:8765`)가 본인 Modal 세션의 암호화 RPC로만 GPU 워커를 호출합니다.
 - **완벽한 `$0` 유휴 비용 (Scale-to-Zero)** — 클라우드에 CPU 웹 서버조차 띄우지 않습니다. "파츠 분리 시작"을 누른 30~60초 동안만 L40S GPU가 켜지고, 작업이 끝나면 15초 뒤 자동 종료됩니다.
 - **GPU 메모리 스냅샷 + 고속 가중치 캐싱** — 최초 1회만 `hf-transfer`로 `see-through-cache` 볼륨(월 1 TiB 무료)에 가중치를 캐싱하고, L40S/A100 워커는 LayerDiff3D·Marigold·RealESRGAN을 CUDA VRAM에 상주시킨 채 Modal GPU Memory Snapshot으로 복원해 콜드스타트를 단축합니다.
@@ -105,6 +105,10 @@ see-through-modal warmup
 
 # 6) Modal 로그인 및 배포 상태 확인
 see-through-modal status
+
+# 7) GitHub 최신 버전 확인 및 자동 업데이트 (ZIP/git clone 모두 지원)
+see-through-modal update
+see-through-modal update --check
 ```
 
 ---

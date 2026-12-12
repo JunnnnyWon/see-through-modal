@@ -10,7 +10,7 @@ No local 24GB+ GPU, no CUDA/PyTorch dependency hell, no public URLs, and **`$0` 
 
 ## Why `see-through-modal`?
 
-- **1-Click Windows Launch (`run_windows.bat`)** — Download the ZIP, double-click `run_windows.bat`, and start separating character layers in your browser. No `git`, no manual `venv`, no terminal commands required.
+- **1-Click Windows Launch (`run_windows.bat`) & Auto-Update** — Download the ZIP, double-click `run_windows.bat`, and start separating character layers in your browser. Launchers automatically check & apply GitHub updates (for both ZIP downloads and `git clone`, preserving `.venv/` and `output/`), and the Web UI also shows a 1-click update button.
 - **Modal Official OAuth Login (100% Private)** — Sign in once with Modal's official browser OAuth flow. **Zero public cloud URLs** are ever created — your local Web UI (`http://127.0.0.1:8765`) talks directly to your own Modal workspace over encrypted RPC.
 - **`$0` Idle Cost (True Scale-to-Zero)** — No cloud CPU web server is deployed. The L40S GPU spins up **only** during the 30–60 seconds of layer decomposition and shuts down automatically after 15 seconds idle.
 - **GPU Memory Snapshots + Persistent Cache** — Model weights (~10 GB) download once via `hf-transfer` into your `see-through-cache` Modal Volume (free within Modal's 1 TiB/month volume tier), and L40S/A100 workers preload LayerDiff3D + Marigold + RealESRGAN into CUDA VRAM with Modal GPU Memory Snapshots for fast cold starts.
@@ -107,6 +107,10 @@ see-through-modal warmup
 
 # Check Modal OAuth & deploy status
 see-through-modal status
+
+# Check for and apply latest GitHub updates (supports both ZIP & git clone)
+see-through-modal update
+see-through-modal update --check
 ```
 
 ---

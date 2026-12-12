@@ -143,6 +143,18 @@
       opacity: 0.48;
       cursor: not-allowed;
     }
+    button.update-btn {
+      background: var(--accent-soft);
+      border-color: #efc2b8;
+      color: var(--accent);
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+    button.update-btn:hover:not(:disabled) {
+      background: #fae2dc;
+      border-color: var(--accent);
+    }
     button.primary {
       background: var(--accent);
       border-color: var(--accent);
@@ -660,9 +672,10 @@
       <div class="brand">
         <div class="brand-mark">ST</div>
         <h1>See-through Modal</h1>
-        <span class="badge-local">127.0.0.1 Private · $0 Idle</span>
+        <span id="versionBadge" class="badge-local">127.0.0.1 Private · $0 Idle</span>
       </div>
       <div class="header-right">
+        <button id="updateBtn" class="update-btn" title="최신 버전으로 자동 업데이트"></button>
         <span id="authPill" class="auth-pill warn"><span class="dot"></span>Checking Modal...</span>
         <button id="loginBtn" class="dark" style="display:none;">Modal OAuth Login</button>
         <button id="logoutBtn" style="display:none;">로그아웃</button>
@@ -845,6 +858,7 @@
     let currentJobId = null;
     let currentPrimaryPsdKind = 'psd';
     let currentLayers = [];
+    let latestUpdateInfo = null;
     let visibleSet = new Set();
     let soloIndex = null;
     let showingOriginal = false;
@@ -949,6 +963,9 @@
         const res = await fetch('/api/status');
         const data = await res.json();
         isAuthed = Boolean(data.auth && data.auth.authenticated);
+        if (data.version) {
+          $('versionBadge').textContent = `v${data.version} · 127.0.0.1 Private · $0 Idle`;
+        }
 
         const pill = $('authPill');
         const loginBtn = $('loginBtn');
@@ -1328,7 +1345,92 @@
       if (currentJobId) await fetch(`/api/jobs/${currentJobId}/open-folder`, { method: 'POST' });
     });
 
+    async function checkUpdateInBackground() {
+      try {
+        const res = await fetch('/api/update/check');
+        if (!res.ok) return;
+        const info = await res.json();
+        latestUpdateInfo = info;
+        const btn = $('updateBtn');
+        if (info.ok && info.update_available && info.latest_version) {
+          btn.textContent = info.can_auto_update
+            ? `v${info.latest_version} 업데이트`
+            : `v${info.latest_version} 출시됨`;
+          btn.style.display = 'inline-flex';
+        } else {
+          btn.style.display = 'none';
+        }
+      } catch (_e) {
+        // Offline or network hiccup — ignore quietly
+      }
+    }
+
+    async function waitForServerRestartAndReload(targetVersion) {
+      for (let i = 0; i < 45; i += 1) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try {
+          const res = await fetch('/api/status', { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (!targetVersion || data.version === targetVersion || i >= 3) {
+              window.location.reload();
+              return;
+            }
+          }
+        } catch (_e) {
+          // Server is restarting; keep polling
+        }
+      }
+      setStatus('done', 'Updated', '업데이트가 완료되었습니다. 페이지를 새로고침(F5)해 주세요.', null);
+    }
+
+    $('updateBtn').addEventListener('click', async () => {
+      if (!latestUpdateInfo) return;
+      if (!latestUpdateInfo.can_auto_update) {
+        window.open(latestUpdateInfo.repo_url, '_blank');
+        return;
+      }
+      const nextVer = latestUpdateInfo.latest_version || '최신 버전';
+      if (!confirm(`v${nextVer}으로 자동 업데이트할까요?\n(기존 .venv 및 output 폴더는 그대로 유지됩니다.)`)) {
+        return;
+      }
+      const btn = $('updateBtn');
+      btn.disabled = true;
+      btn.textContent = '업데이트 중...';
+      setStatus('', 'Updating', `GitHub에서 v${nextVer} 업데이트를 내려받는 중입니다...`, null);
+
+      try {
+        const res = await fetch('/api/update/apply', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '업데이트 실패');
+        if (data.updated) {
+          if (data.restarting) {
+            setStatus('done', 'Restarting', `${data.message} 서버를 자동으로 재시작합니다...`, null);
+            btn.textContent = '재시작 중...';
+            await waitForServerRestartAndReload(data.new_version);
+          } else {
+            setStatus(
+              'done',
+              'Updated',
+              `${data.message} 터미널/런처를 닫고 다시 실행하면 새 버전이 적용됩니다.`,
+              null
+            );
+            btn.style.display = 'none';
+          }
+        } else {
+          setStatus(data.ok ? 'done' : 'error', 'Update', data.message || '업데이트를 건너뛰었습니다.', null);
+          btn.disabled = false;
+          btn.textContent = `v${nextVer} 업데이트`;
+        }
+      } catch (err) {
+        setStatus('error', 'Update Error', err.message, null);
+        btn.disabled = false;
+        btn.textContent = `v${nextVer} 업데이트`;
+      }
+    });
+
     refreshStatus();
+    checkUpdateInBackground();
   </script>
 </body>
 </html>

@@ -39,7 +39,7 @@ ESRGAN_URL = (
     "https://github.com/xinntao/Real-ESRGAN/releases/download/"
     "v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth"
 )
-APP_VERSION = "0.3.1"
+APP_VERSION = "0.3.2"
 
 app = modal.App(APP_NAME)
 cache_vol = modal.Volume.from_name(CACHE_VOLUME_NAME, create_if_missing=True)

@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
@@ -39,6 +40,11 @@ from see_through_modal.config import (
     UPSCALE_PROFILES,
     DecomposeOptions,
 )
+from see_through_modal.updater import (
+    ENV_LAUNCHER_ACTIVE,
+    check_for_updates,
+    perform_update,
+)
 
 
 def _open_path_in_os(path: Path) -> bool:
@@ -55,13 +61,18 @@ def _open_path_in_os(path: Path) -> bool:
         return False
 
 
-def create_app(default_output_dir: Path | None = None) -> FastAPI:
+def create_app(
+    default_output_dir: Path | None = None,
+    *,
+    on_restart_request: Callable[[], None] | None = None,
+) -> FastAPI:
     app = FastAPI(title="see-through-modal", version=__version__)
     out_root = (default_output_dir or Path("./output")).resolve()
     web_html_path = Path(__file__).resolve().parent / "web" / "index.html"
 
     jobs: dict[str, dict[str, Any]] = {}
     jobs_lock = threading.Lock()
+    update_lock = threading.Lock()
     login_proc_holder: dict[str, subprocess.Popen[str] | None] = {"proc": None}
 
     @app.get("/", response_class=HTMLResponse)
@@ -111,6 +122,39 @@ def create_app(default_output_dir: Path | None = None) -> FastAPI:
             proc.terminate()
         login_proc_holder["proc"] = None
         return logout_modal()
+
+    @app.get("/api/update/check")
+    def api_update_check() -> dict[str, Any]:
+        info = check_for_updates()
+        info["can_auto_restart"] = bool(
+            on_restart_request is not None and os.environ.get(ENV_LAUNCHER_ACTIVE) == "1"
+        )
+        return info
+
+    @app.post("/api/update/apply")
+    def api_update_apply() -> dict[str, Any]:
+        with jobs_lock:
+            busy = any(j.get("status") in ("queued", "running") for j in jobs.values())
+        if busy:
+            raise HTTPException(
+                status_code=409,
+                detail="파츠 분리 작업이 진행 중입니다. 완료 후 업데이트해 주세요.",
+            )
+        if not update_lock.acquire(blocking=False):
+            raise HTTPException(status_code=409, detail="이미 업데이트가 진행 중입니다.")
+        try:
+            res = perform_update()
+            can_restart = bool(
+                on_restart_request is not None and os.environ.get(ENV_LAUNCHER_ACTIVE) == "1"
+            )
+            res["restarting"] = bool(res.get("updated") and can_restart)
+            if res["restarting"] and on_restart_request is not None:
+                timer = threading.Timer(0.6, on_restart_request)
+                timer.daemon = True
+                timer.start()
+            return res
+        finally:
+            update_lock.release()
 
     @app.post("/api/decompose")
     async def api_decompose(
