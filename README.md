@@ -13,7 +13,7 @@ No local 24GB+ GPU, no CUDA/PyTorch dependency hell, no public URLs, and **`$0` 
 - **1-Click Windows Launch (`run_windows.bat`)** — Download the ZIP, double-click `run_windows.bat`, and start separating character layers in your browser. No `git`, no manual `venv`, no terminal commands required.
 - **Modal Official OAuth Login (100% Private)** — Sign in once with Modal's official browser OAuth flow. **Zero public cloud URLs** are ever created — your local Web UI (`http://127.0.0.1:8765`) talks directly to your own Modal workspace over encrypted RPC.
 - **`$0` Idle Cost (True Scale-to-Zero)** — No cloud CPU web server is deployed. The L40S GPU spins up **only** during the 30–60 seconds of layer decomposition and shuts down automatically after 15 seconds idle.
-- **Persistent HuggingFace Cache** — Model weights (~10 GB) download once into your `see-through-cache` Modal Volume (free within Modal's 1 TiB/month volume tier) and load quickly on every subsequent run.
+- **GPU Memory Snapshots + Persistent Cache** — Model weights (~10 GB) download once via `hf-transfer` into your `see-through-cache` Modal Volume (free within Modal's 1 TiB/month volume tier), and L40S/A100 workers preload LayerDiff3D + Marigold + RealESRGAN into CUDA VRAM with Modal GPU Memory Snapshots for fast cold starts.
 - **Interactive Layer Inspector & Live Parameter Guides** — Adjust inference resolution (`512`–`1536px` clamped), sampling steps (`10`–`60` with live step-by-step quality explanations), and optional post-process upscaling (`None` / `2x (2K)` / `4x (4K)`), then inspect every separated part on a checkerboard canvas with visibility toggles & Solo mode.
 
 ---

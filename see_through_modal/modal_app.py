@@ -1,21 +1,25 @@
 """Modal cloud GPU workers for see-through-modal.
 
-Security & billing architecture:
+Security, billing & cold-start architecture:
 - ZERO public HTTP/ASGI endpoints are exposed on Modal.
 - All functions are private Modal RPC methods callable ONLY via the owner's
-  authenticated Modal session (`modal setup` -> `~/.modal.toml`).
+  authenticated Modal session (`modal setup` / `modal token new` -> `~/.modal.toml`).
 - All GPU workers use `min_containers=0` and `scaledown_window=15` so idle cost is $0.
+- L40S & A100 workers use Modal GPU Memory Snapshots (`enable_memory_snapshot=True`,
+  `experimental_options={"enable_gpu_snapshot": True}`) with `@modal.enter(snap=True)`
+  to keep LayerDiff3D, Marigold, and RealESRGAN preloaded in CUDA VRAM across cold starts!
 - HuggingFace & ESRGAN weights are persisted in the `see-through-cache` Modal Volume
-  so weights download only once and load quickly on subsequent runs.
+  with `hf-transfer` enabled for fast initial downloads.
 """
 
 from __future__ import annotations
 
+import gc
 import io
 import json
 import os
 import re
-import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -29,11 +33,13 @@ APP_NAME = "see-through-modal"
 CACHE_VOLUME_NAME = "see-through-cache"
 CACHE_MOUNT = "/cache"
 WORK_DIR = "/root/see-through"
+REPO_LAYERDIFF = "layerdifforg/seethroughv0.0.2_layerdiff3d"
+REPO_DEPTH = "24yearsold/seethroughv0.0.1_marigold"
 ESRGAN_URL = (
     "https://github.com/xinntao/Real-ESRGAN/releases/download/"
     "v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth"
 )
-APP_VERSION = "0.2.1"
+APP_VERSION = "0.3.0"
 
 app = modal.App(APP_NAME)
 cache_vol = modal.Volume.from_name(CACHE_VOLUME_NAME, create_if_missing=True)
@@ -69,6 +75,7 @@ image = (
         "transformers==5.0.0",
         "diffusers==0.37.0",
         "huggingface-hub==1.7.2",
+        "hf-transfer==0.1.9",
         "tokenizers==0.22.2",
         "accelerate==1.13.0",
         "safetensors==0.7.0",
@@ -101,7 +108,12 @@ image = (
         {
             "HF_HOME": f"{CACHE_MOUNT}/huggingface",
             "HUGGINGFACE_HUB_CACHE": f"{CACHE_MOUNT}/huggingface/hub",
+            "HF_HUB_ENABLE_HF_TRANSFER": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
             "TORCH_HOME": f"{CACHE_MOUNT}/torch",
+            "OPENBLAS_NUM_THREADS": "4",
+            "MKL_NUM_THREADS": "4",
+            "OMP_NUM_THREADS": "4",
         }
     )
 )
@@ -116,6 +128,15 @@ def _sanitize_stem(filename: str) -> str:
 def _sanitize_layer_name(name: str) -> str:
     safe = re.sub(r"[^a-zA-Z0-9._-]+", "_", name.strip()).strip("._-")
     return safe or "layer"
+
+
+def _ensure_seethrough_env() -> None:
+    """Ensure See-through working directory and common package path are active."""
+    common_dir = f"{WORK_DIR}/common"
+    if common_dir not in sys.path:
+        sys.path.insert(0, common_dir)
+    if os.getcwd() != WORK_DIR and Path(WORK_DIR).exists():
+        os.chdir(WORK_DIR)
 
 
 def _bleed_rgb_into_transparent(rgba):
@@ -140,27 +161,99 @@ def _bleed_rgb_into_transparent(rgba):
     return out
 
 
+def _load_esrgan_model():
+    """Load RealESRGAN_x4plus_anime_6B onto CUDA in FP16 for fast Tensor Core upscaling."""
+    import torch
+    from spandrel import ModelLoader
+
+    esrgan_dir = Path(CACHE_MOUNT) / "esrgan"
+    esrgan_dir.mkdir(parents=True, exist_ok=True)
+    weights_path = esrgan_dir / "RealESRGAN_x4plus_anime_6B.pth"
+    downloaded = False
+    if not weights_path.exists():
+        urllib.request.urlretrieve(ESRGAN_URL, weights_path)
+        downloaded = True
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = ModelLoader().load_from_file(weights_path).model.to(device).eval()
+    if device.type == "cuda":
+        model = model.half()
+    return model, device, downloaded
+
+
+def _preload_seethrough_pipelines(*, group_offload: bool = False) -> tuple[Any, Any, bool]:
+    """Load LayerDiff3D, Marigold, and RealESRGAN directly into CUDA VRAM for snapshotting."""
+    import torch
+
+    if torch.cuda.is_available():
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cudnn.benchmark = True
+
+    _ensure_seethrough_env()
+    from modules.layerdiffuse.diffusers_kdiffusion_sdxl import KDiffusionStableDiffusionXLPipeline
+    from modules.layerdiffuse.layerdiff3d import UNetFrameConditionModel
+    from modules.layerdiffuse.vae import TransparentVAE
+    from modules.marigold import MarigoldDepthPipeline
+    from utils import inference_utils
+
+    # Track whether cache volume existed/was populated before loading
+    hub_dir = Path(CACHE_MOUNT) / "huggingface" / "hub"
+    had_layerdiff = (hub_dir / f"models--{REPO_LAYERDIFF.replace('/', '--')}").exists()
+    had_depth = (hub_dir / f"models--{REPO_DEPTH.replace('/', '--')}").exists()
+
+    if inference_utils.layerdiff_pipeline is None:
+        trans_vae = TransparentVAE.from_pretrained(REPO_LAYERDIFF, subfolder="trans_vae")
+        unet = UNetFrameConditionModel.from_pretrained(REPO_LAYERDIFF, subfolder="unet")
+        pipe = KDiffusionStableDiffusionXLPipeline.from_pretrained(
+            REPO_LAYERDIFF,
+            trans_vae=trans_vae,
+            unet=unet,
+            scheduler=None,
+        )
+        pipe.vae.to(dtype=torch.bfloat16, device="cuda")
+        pipe.trans_vae.to(dtype=torch.bfloat16, device="cuda")
+        pipe.unet.to(dtype=torch.bfloat16, device="cuda")
+        pipe.text_encoder.to(dtype=torch.bfloat16, device="cuda")
+        pipe.text_encoder_2.to(dtype=torch.bfloat16, device="cuda")
+        if group_offload:
+            pipe.enable_group_offload("cuda", num_blocks_per_group=1)
+        pipe.cache_tag_embeds()
+        inference_utils.layerdiff_pipeline = pipe
+
+    if inference_utils.marigold_pipeline is None:
+        depth_unet = UNetFrameConditionModel.from_pretrained(REPO_DEPTH, subfolder="unet")
+        marigold = MarigoldDepthPipeline.from_pretrained(REPO_DEPTH, unet=depth_unet)
+        marigold.to(device="cuda", dtype=torch.bfloat16)
+        if group_offload:
+            marigold.enable_group_offload("cuda", num_blocks_per_group=1)
+        inference_utils.marigold_pipeline = marigold
+
+    esrgan_model, esrgan_device, downloaded_esrgan = _load_esrgan_model()
+    torch.cuda.synchronize()
+    needs_commit = (not had_layerdiff) or (not had_depth) or downloaded_esrgan
+    return esrgan_model, esrgan_device, needs_commit
+
+
 def _upscale_layers_cuda(
-    layer_paths: list[Path], out_dir: Path, *, factor: int = 2
+    layer_paths: list[Path],
+    out_dir: Path,
+    *,
+    factor: int = 2,
+    model: Any = None,
+    device: Any = None,
 ) -> None:
     """Alpha-safe RealESRGAN_x4plus_anime_6B upscale on CUDA (2x supersampled or 4x native)."""
     import cv2
     import numpy as np
     import torch
     from PIL import Image
-    from spandrel import ModelLoader
 
     if factor not in (2, 4):
         raise ValueError(f"Unsupported upscale factor: {factor}")
 
-    esrgan_dir = Path(CACHE_MOUNT) / "esrgan"
-    esrgan_dir.mkdir(parents=True, exist_ok=True)
-    weights_path = esrgan_dir / "RealESRGAN_x4plus_anime_6B.pth"
-    if not weights_path.exists():
-        urllib.request.urlretrieve(ESRGAN_URL, weights_path)
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = ModelLoader().load_from_file(weights_path).model.to(device).eval()
+    if model is None or device is None:
+        model, device, _ = _load_esrgan_model()
 
     out_dir.mkdir(parents=True, exist_ok=True)
     tile = 512
@@ -179,7 +272,11 @@ def _upscale_layers_cuda(
                     px1, px2 = max(0, x1 - pad), min(w, x2 + pad)
                     patch = rgb[py1:py2, px1:px2].astype(np.float32) / 255.0
                     t = torch.from_numpy(patch).permute(2, 0, 1).unsqueeze(0).to(device)
-                    pred = model(t).squeeze(0).clamp(0.0, 1.0).permute(1, 2, 0).cpu().numpy()
+                    if device.type == "cuda":
+                        t = t.half()
+                    pred = (
+                        model(t).float().squeeze(0).clamp(0.0, 1.0).permute(1, 2, 0).cpu().numpy()
+                    )
                     oy1 = (y1 - py1) * scale
                     oy2 = oy1 + (y2 - y1) * scale
                     ox1 = (x1 - px1) * scale
@@ -230,13 +327,32 @@ def _run_seethrough_decompose(
     upscale_mode: str,
     include_depth_psd: bool,
     gpu_label: str,
+    group_offload: bool = False,
+    esrgan_model: Any = None,
+    esrgan_device: Any = None,
+    seed: int = 42,
 ) -> dict[str, Any]:
     import numpy as np
+    import torch
     from PIL import Image
     from psd_tools import PSDImage
 
     t0 = time.time()
-    cache_vol.reload()
+    _ensure_seethrough_env()
+    from utils import inference_utils
+    from utils.inference_utils import apply_layerdiff, apply_marigold, further_extr
+    from utils.torch_utils import seed_everything
+
+    # Lazy fallback if pipelines were not preloaded via @modal.enter
+    if inference_utils.layerdiff_pipeline is None or inference_utils.marigold_pipeline is None:
+        cache_vol.reload()
+        loaded_esrgan, loaded_dev, needs_commit = _preload_seethrough_pipelines(
+            group_offload=group_offload
+        )
+        if esrgan_model is None:
+            esrgan_model, esrgan_device = loaded_esrgan, loaded_dev
+        if needs_commit:
+            cache_vol.commit()
 
     ext = Path(filename).suffix.lower()
     if ext not in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
@@ -250,36 +366,40 @@ def _run_seethrough_decompose(
         output_dir.mkdir(parents=True, exist_ok=True)
         input_path.write_bytes(img_bytes)
 
-        cmd = [
-            "python",
-            "inference/scripts/inference_psd.py",
-            "--srcp",
-            str(input_path),
-            "--save_dir",
-            str(output_dir),
-            "--resolution",
-            str(resolution),
-            "--resolution_depth",
-            str(resolution_depth),
-            "--inference_steps",
-            str(inference_steps),
-            "--save_to_psd",
-            "--disable_progressbar",
-        ]
-        if tblr_split:
-            cmd.append("--tblr_split")
+        seed_everything(seed)
+        t_ld = time.time()
+        with torch.inference_mode():
+            apply_layerdiff(
+                str(input_path),
+                REPO_LAYERDIFF,
+                save_dir=str(output_dir),
+                seed=seed,
+                resolution=resolution,
+                disable_progressbar=True,
+                num_inference_steps=inference_steps,
+                group_offload=group_offload,
+            )
+            t_mg = time.time()
+            apply_marigold(
+                str(input_path),
+                REPO_DEPTH,
+                save_dir=str(output_dir),
+                seed=seed,
+                disable_progressbar=True,
+                resolution=resolution_depth,
+                num_inference_steps=-1,
+                group_offload=group_offload,
+            )
 
-        proc = subprocess.run(
-            cmd,
-            check=False,
-            cwd=WORK_DIR,
-            capture_output=True,
-            text=True,
-            env={**os.environ},
+        t_ext = time.time()
+        saved_dir = output_dir / stem
+        further_extr(
+            str(saved_dir),
+            rotate=False,
+            save_to_psd=True,
+            tblr_split=tblr_split,
         )
-        if proc.returncode != 0:
-            tail = (proc.stderr or proc.stdout or "")[-2000:]
-            raise RuntimeError(f"See-through inference failed (exit {proc.returncode}):\n{tail}")
+        t_up = time.time()
 
         psd_candidates = [
             p for p in sorted(output_dir.glob("*.psd")) if not p.name.endswith("_depth.psd")
@@ -318,9 +438,21 @@ def _run_seethrough_decompose(
             )
 
         if upscale_mode == "2x" and exported_pngs:
-            _upscale_layers_cuda(exported_pngs, output_dir / "layers_png_2k", factor=2)
+            _upscale_layers_cuda(
+                exported_pngs,
+                output_dir / "layers_png_2k",
+                factor=2,
+                model=esrgan_model,
+                device=esrgan_device,
+            )
         elif upscale_mode == "4x" and exported_pngs:
-            _upscale_layers_cuda(exported_pngs, output_dir / "layers_png_4k", factor=4)
+            _upscale_layers_cuda(
+                exported_pngs,
+                output_dir / "layers_png_4k",
+                factor=4,
+                model=esrgan_model,
+                device=esrgan_device,
+            )
 
         if not include_depth_psd:
             for dp in output_dir.glob("*_depth.psd"):
@@ -346,22 +478,30 @@ def _run_seethrough_decompose(
             json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
         )
 
-        # Persist any newly downloaded HuggingFace / ESRGAN weights to Modal Volume
-        cache_vol.commit()
-
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             for p in sorted(output_dir.rglob("*")):
                 if p.is_file():
                     tar.add(p, arcname=str(p.relative_to(output_dir)))
 
-        elapsed = round(time.time() - t0, 2)
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        t_done = time.time()
+        elapsed = round(t_done - t0, 2)
+        timings = {
+            "layerdiff_sec": round(t_mg - t_ld, 2),
+            "marigold_sec": round(t_ext - t_mg, 2),
+            "extract_sec": round(t_up - t_ext, 2),
+            "export_and_upscale_sec": round(t_done - t_up, 2),
+        }
         return {
             "archive": buf.getvalue(),
             "layer_count": len(layer_manifest),
             "width": int(canvas_w),
             "height": int(canvas_h),
             "elapsed_sec": elapsed,
+            "timings": timings,
             "gpu": gpu_label,
             "upscale_mode": upscale_mode,
             "upscaled_2k": upscale_mode == "2x",
@@ -369,8 +509,29 @@ def _run_seethrough_decompose(
         }
 
 
-class _BaseWorker:
+class _SnapshotGpuWorker:
+    """Base worker that preloads all pipelines into CUDA VRAM during @modal.enter(snap=True)."""
+
     gpu_label: str = "L40S"
+    group_offload: bool = False
+    _esrgan_model: Any = None
+    _esrgan_device: Any = None
+
+    @modal.enter(snap=True)
+    def load_into_vram(self) -> None:
+        t0 = time.time()
+        cache_vol.reload()
+        model, device, needs_commit = _preload_seethrough_pipelines(
+            group_offload=self.group_offload
+        )
+        self._esrgan_model = model
+        self._esrgan_device = device
+        if needs_commit:
+            cache_vol.commit()
+        print(
+            f"[{self.gpu_label}] Preloaded LayerDiff3D + Marigold + RealESRGAN into VRAM "
+            f"for GPU snapshot in {time.time() - t0:.2f}s"
+        )
 
     @modal.method()
     def ping(self) -> dict[str, Any]:
@@ -389,7 +550,9 @@ class _BaseWorker:
         include_depth_psd: bool = True,
         upscale_mode: str | None = None,
     ) -> dict[str, Any]:
-        resolved_upscale = upscale_mode if upscale_mode is not None else ("2x" if upscale_2k else "none")
+        resolved_upscale = (
+            upscale_mode if upscale_mode is not None else ("2x" if upscale_2k else "none")
+        )
         return _run_seethrough_decompose(
             img_bytes=img_bytes,
             filename=filename,
@@ -400,6 +563,9 @@ class _BaseWorker:
             upscale_mode=resolved_upscale,
             include_depth_psd=include_depth_psd,
             gpu_label=self.gpu_label,
+            group_offload=self.group_offload,
+            esrgan_model=self._esrgan_model,
+            esrgan_device=self._esrgan_device,
         )
 
 
@@ -411,10 +577,13 @@ class _BaseWorker:
     timeout=1800,
     min_containers=0,
     scaledown_window=15,
+    enable_memory_snapshot=True,
+    experimental_options={"enable_gpu_snapshot": True},
     volumes={CACHE_MOUNT: cache_vol},
 )
-class SeeThroughWorker_L40S(_BaseWorker):
+class SeeThroughWorker_L40S(_SnapshotGpuWorker):
     gpu_label = "L40S"
+    group_offload = False
 
 
 @app.cls(
@@ -425,10 +594,13 @@ class SeeThroughWorker_L40S(_BaseWorker):
     timeout=1800,
     min_containers=0,
     scaledown_window=15,
+    enable_memory_snapshot=True,
+    experimental_options={"enable_gpu_snapshot": True},
     volumes={CACHE_MOUNT: cache_vol},
 )
-class SeeThroughWorker_A100(_BaseWorker):
+class SeeThroughWorker_A100(_SnapshotGpuWorker):
     gpu_label = "A100"
+    group_offload = False
 
 
 @app.cls(
@@ -439,10 +611,66 @@ class SeeThroughWorker_A100(_BaseWorker):
     timeout=1800,
     min_containers=0,
     scaledown_window=15,
+    enable_memory_snapshot=True,
     volumes={CACHE_MOUNT: cache_vol},
 )
-class SeeThroughWorker_A10G(_BaseWorker):
+class SeeThroughWorker_A10G:
     gpu_label = "A10G"
+    _esrgan_model: Any = None
+    _esrgan_device: Any = None
+
+    @modal.enter(snap=True)
+    def warmup_imports(self) -> None:
+        # CPU memory snapshot captures heavy Python/PyTorch/Diffusers imports cleanly
+        _ensure_seethrough_env()
+        import cv2  # noqa: F401
+        import diffusers  # noqa: F401
+        import torch  # noqa: F401
+        import transformers  # noqa: F401
+
+    @modal.enter(snap=False)
+    def load_gpu_models(self) -> None:
+        cache_vol.reload()
+        model, device, needs_commit = _preload_seethrough_pipelines(group_offload=True)
+        self._esrgan_model = model
+        self._esrgan_device = device
+        if needs_commit:
+            cache_vol.commit()
+
+    @modal.method()
+    def ping(self) -> dict[str, Any]:
+        return {"status": "ok", "gpu": self.gpu_label, "version": APP_VERSION}
+
+    @modal.method()
+    def decompose(
+        self,
+        img_bytes: bytes,
+        filename: str = "character.png",
+        resolution: int = 1280,
+        resolution_depth: int = 768,
+        inference_steps: int = 30,
+        tblr_split: bool = True,
+        upscale_2k: bool = False,
+        include_depth_psd: bool = True,
+        upscale_mode: str | None = None,
+    ) -> dict[str, Any]:
+        resolved_upscale = (
+            upscale_mode if upscale_mode is not None else ("2x" if upscale_2k else "none")
+        )
+        return _run_seethrough_decompose(
+            img_bytes=img_bytes,
+            filename=filename,
+            resolution=resolution,
+            resolution_depth=resolution_depth,
+            inference_steps=inference_steps,
+            tblr_split=tblr_split,
+            upscale_mode=resolved_upscale,
+            include_depth_psd=include_depth_psd,
+            gpu_label=self.gpu_label,
+            group_offload=True,
+            esrgan_model=self._esrgan_model,
+            esrgan_device=self._esrgan_device,
+        )
 
 
 @app.function(
@@ -455,46 +683,10 @@ class SeeThroughWorker_A10G(_BaseWorker):
 )
 def warmup_models(include_upscaler: bool = True) -> dict[str, Any]:
     """Pre-download See-through & optional ESRGAN weights into the persistent Modal Volume."""
-    from PIL import Image
-
     t0 = time.time()
     cache_vol.reload()
-
-    # Run a tiny fast pass on a dummy image so See-through populates all HF checkpoints automatically
-    with tempfile.TemporaryDirectory(prefix="warmup_") as tmp:
-        dummy = Path(tmp) / "warmup.png"
-        Image.new("RGB", (512, 512), (250, 250, 250)).save(dummy)
-        out_dir = Path(tmp) / "out"
-        out_dir.mkdir()
-        subprocess.run(
-            [
-                "python",
-                "inference/scripts/inference_psd.py",
-                "--srcp",
-                str(dummy),
-                "--save_dir",
-                str(out_dir),
-                "--resolution",
-                "512",
-                "--resolution_depth",
-                "384",
-                "--inference_steps",
-                "1",
-                "--disable_progressbar",
-            ],
-            cwd=WORK_DIR,
-            check=True,
-            capture_output=True,
-            text=True,
-            env={**os.environ},
-        )
-
+    _preload_seethrough_pipelines(group_offload=False)
     if include_upscaler:
-        esrgan_dir = Path(CACHE_MOUNT) / "esrgan"
-        esrgan_dir.mkdir(parents=True, exist_ok=True)
-        weights_path = esrgan_dir / "RealESRGAN_x4plus_anime_6B.pth"
-        if not weights_path.exists():
-            urllib.request.urlretrieve(ESRGAN_URL, weights_path)
-
+        _load_esrgan_model()
     cache_vol.commit()
     return {"status": "warmed", "elapsed_sec": round(time.time() - t0, 2)}
