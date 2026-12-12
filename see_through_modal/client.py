@@ -92,6 +92,11 @@ def _modal_app_file() -> Path:
     return Path(__file__).resolve().parent / "modal_app.py"
 
 
+def _utf8_env() -> dict[str, str]:
+    """Force UTF-8 stdio so Modal CLI Unicode output never fails on Windows cp949."""
+    return {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+
+
 def deploy_modal_app(progress_cb: ProgressCallback | None = None) -> str:
     """Deploy the private Modal GPU app into the user's own Modal workspace."""
     auth = get_modal_auth_status()
@@ -104,7 +109,15 @@ def deploy_modal_app(progress_cb: ProgressCallback | None = None) -> str:
         progress_cb("deploying", "Deploying private See-through GPU worker to your Modal workspace...")
 
     cmd = [sys.executable, "-m", "modal", "deploy", str(_modal_app_file())]
-    proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    proc = subprocess.run(
+        cmd,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_utf8_env(),
+    )
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip()[-1500:]
         raise RuntimeError(f"Modal deploy failed (exit {proc.returncode}):\n{detail}")
@@ -130,6 +143,9 @@ def launch_modal_oauth_login() -> subprocess.Popen[str]:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_utf8_env(),
     )
 
 

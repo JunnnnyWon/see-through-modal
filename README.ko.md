@@ -1,8 +1,8 @@
 # see-through-modal
 
-**[See-through](https://github.com/shitagaki-lab/see-through) (SIGGRAPH 2026) 애니메 캐릭터 자동 파츠 분리를 [Modal](https://modal.com) GPU 클라우드에서 가장 쉽게 실행할 수 있는 비공개 로컬 Web UI & 1줄 CLI 도구입니다.**
+**[See-through](https://github.com/shitagaki-lab/see-through) (SIGGRAPH 2026) 애니메 캐릭터 자동 파츠 분리를 [Modal](https://modal.com) GPU 클라우드에서 누구나 3분 만에 실행할 수 있는 비공개 로컬 Web UI & 1줄 CLI 도구입니다.**
 
-24GB+ 로컬 GPU, 복잡한 CUDA/PyTorch 설치, 공개 URL 무단 과금 걱정 없이 **유휴 비용 `$0`**으로 PSD와 투명 PNG 파츠를 뽑을 수 있습니다.
+24GB+ 로컬 GPU, 복잡한 CUDA/PyTorch 설치, 공개 URL 무단 과금 걱정 없이 **유휴 비용 `$0`**으로 PSD와 투명 PNG 파츠를 추출할 수 있습니다.
 
 [English README](./README.md)
 
@@ -10,10 +10,11 @@
 
 ## 주요 특징
 
-- **Modal 공식 OAuth 1회 로그인 (100% 본인 전용)** — `see-through-modal login`으로 Modal 공식 브라우저 로그인을 한 번만 하면 끝납니다. **클라우드에 공개 HTTP URL이 아예 생기지 않으며**, 로컬 Web UI(`http://127.0.0.1:8765`)가 본인 Modal OAuth 세션의 암호화 RPC로만 GPU 워커를 호출합니다.
-- **완벽한 `$0` 유휴 비용 (Scale-to-Zero)** — 클라우드에 웹 서버(CPU 컨테이너)조차 띄우지 않습니다. "파츠 분리 시작"을 누른 30~60초 동안만 L40S GPU가 켜지고, 작업이 끝나면 자동 종료됩니다.
+- **윈도우 원클릭 실행 (`run_windows.bat`)** — `git`이나 터미널 명령어를 몰라도 GitHub ZIP을 풀고 **`run_windows.bat` 더블클릭 한 번**으로 자동 설치 및 브라우저 Web UI 실행이 끝납니다.
+- **Modal 공식 OAuth 1회 로그인 (100% 본인 전용)** — 별도 토큰 복사 없이 Modal 공식 브라우저 로그인 한 번으로 연결됩니다. **클라우드에 공개 HTTP URL이 아예 생기지 않으며**, 로컬 Web UI(`http://127.0.0.1:8765`)가 본인 Modal 세션의 암호화 RPC로만 GPU 워커를 호출합니다.
+- **완벽한 `$0` 유휴 비용 (Scale-to-Zero)** — 클라우드에 CPU 웹 서버조차 띄우지 않습니다. "파츠 분리 시작"을 누른 30~60초 동안만 L40S GPU가 켜지고, 작업이 끝나면 60초 뒤 자동 종료됩니다.
 - **HuggingFace 가중치 영구 캐싱** — 최초 1회만 `see-through-cache` Modal Volume에 가중치(~10GB, 무료 티어 1 TiB/월 이내)를 받아두고, 두 번째 실행부터는 빠르게 추론합니다.
-- **브라우저 인터랙티브 레이어 뷰어** — 포토샵이나 Live2D Cubism을 열기 전에, 브라우저 체커보드 위에서 분리된 16~23개 파츠를 개별 켜기/끄기 및 **단독(Solo)** 보기로 즉시 검수할 수 있습니다.
+- **브라우저 인터랙티브 레이어 뷰어** — 포토샵·클립스튜디오·Live2D Cubism을 열기 전에 브라우저 체커보드 위에서 분리된 16~23개 파츠를 켜고 끄거나 **단독(Solo)** 보기로 즉시 검수할 수 있습니다.
 - **선택형 2K 애니메 업스케일** — 토글 하나만 켜면 Modal GPU에서 `RealESRGAN_x4plus_anime_6B`(검은 테두리 할로 방지 적용)로 모든 투명 PNG를 2K로 함께 업스케일합니다.
 
 ---
@@ -30,42 +31,53 @@
 
 ---
 
-## 3분 빠른 시작
+## 빠른 시작 가이드
 
 ### 사전 준비
-- Python 3.10 이상
-- 무료 [Modal 계정](https://modal.com)
-
-### 1. 설치
-
-```bash
-git clone https://github.com/JunnnnyWon/see-through-modal
-cd see-through-modal
-pip install -e .
-```
-
-### 2. Modal 공식 OAuth 로그인 (최초 1회)
-
-```bash
-see-through-modal login
-```
-
-브라우저에 Modal 공식 로그인 창이 열리며, 승인 클릭만으로 `~/.modal.toml`이 자동 설정됩니다. (Web UI 상단의 **Modal OAuth 로그인** 버튼으로도 동일하게 로그인할 수 있습니다.)
-
-### 3. 비공개 로컬 Web UI 실행
-
-```bash
-see-through-modal
-```
-
-자동으로 브라우저에 `http://127.0.0.1:8765`가 열립니다:
-1. 캐릭터 일러스트(PNG / JPG / WebP)를 드래그 앤 드롭합니다.
-2. 프리셋(`Standard 1280px`, `Fast 1024px`, `High Detail`)과 필요 시 **2K 업스케일**을 선택합니다.
-3. **파츠 분리 시작**을 누르면 최초 실행 시 본인 Modal 워크스페이스에 비공개 GPU 워커가 자동 배포되고, 완료 즉시 로컬 `./output/<파일명>/` 폴더에 `.psd`와 투명 PNG가 저장됩니다.
+- **Python 3.10 이상** — [Python 공식 다운로드](https://www.python.org/downloads/) *(윈도우 설치 화면 맨 아래 **"Add python.exe to PATH"** 체크 권장)*
+- 무료 **[Modal 계정](https://modal.com)**
 
 ---
 
-## CLI 사용법 (단일 파일 & 폴더 일괄 배치)
+### 방법 A — Windows 원클릭 실행 (윈도우 사용자 추천, 터미널 불필요)
+
+`git`이나 PowerShell 명령어를 입력할 필요가 없습니다:
+
+1. **레포지토리 다운로드**
+   - GitHub 상단의 **Code → Download ZIP**을 눌러 다운로드한 뒤 원하는 폴더(예: `C:\see-through-modal`)에 압축을 풉니다.
+2. **`run_windows.bat` 더블클릭**
+   - 최초 실행 시 Python 3.10+를 자동 감지해 `.venv` 생성 및 필수 패키지 설치를 자동으로 진행한 뒤, 브라우저에 **`http://127.0.0.1:8765`** Web UI를 엽니다.
+   - 두 번째 실행부터는 더블클릭 즉시 Web UI가 열립니다.
+3. **Modal 공식 OAuth 로그인 (최초 1회)**
+   - Web UI 상단의 **Modal 공식 OAuth 로그인** 버튼을 누르면 Modal 로그인 페이지가 열립니다. 승인만 누르면 `%USERPROFILE%\.modal.toml`에 자동 연결됩니다.
+4. **일러스트 드래그 & 드롭 → 파츠 분리 시작**
+   - 최초 1회 실행 시 본인 Modal 워크스페이스에 비공개 GPU 워커가 자동 배포되고 모델 가중치가 캐싱됩니다.
+   - 완료 즉시 `output\<파일명>\` 폴더에 `.psd`, 투명 PNG ZIP, 검수 그리드가 저장되며, 웹 화면의 **출력 폴더 열기** 버튼으로 탐색기를 바로 열 수 있습니다.
+
+---
+
+### 방법 B — macOS / Linux / 개발자 CLI 설치
+
+```bash
+# 1. 클론 및 설치
+git clone https://github.com/JunnnnyWon/see-through-modal
+cd see-through-modal
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+
+# 2. Modal 공식 브라우저 OAuth 로그인 (최초 1회)
+see-through-modal login
+
+# 3. 비공개 로컬 Web UI 실행 (http://127.0.0.1:8765)
+see-through-modal
+```
+
+*([`uv`](https://docs.astral.sh/uv/) 사용 시: `uv run see-through-modal`)*
+
+---
+
+## CLI 사용법 (단일 이미지 & 폴더 일괄 배치)
 
 ```bash
 # 1) 일러스트 1장 파츠 분리 -> ./output/character/ 폴더에 PSD, 투명 PNG, ZIP, 검수 그리드 저장
@@ -91,7 +103,7 @@ see-through-modal status
 
 ## 출력 파일 구성
 
-`character.png` 실행 시 `./output/character/` 폴더에 다음 파일들이 생성됩니다:
+`character.png` 실행 시 `output/character/` 폴더에 다음 파일들이 자동 저장됩니다:
 
 ```text
 output/character/
@@ -107,11 +119,36 @@ output/character/
 
 ---
 
+## GPU & 프리셋 안내
+
+| 프리셋 | 해상도 | Depth 해상도 | 스텝 | 예상 소요 시간 (캐시 후 L40S) |
+|---|---|---|---|---|
+| `standard` *(기본값)* | 1280 | 768 | 30 | 약 35~50초 |
+| `fast` | 1024 | 512 | 20 | 약 20~30초 |
+| `high` | 1280 | 768 | 50 | 약 60~80초 |
+
+| GPU | VRAM | 권장 용도 |
+|---|---|---|
+| `l40s` *(기본값)* | 48 GB | 1280px 안정성·속도·비용 밸런스 최적 |
+| `a100` | 80 GB | 최대 VRAM 여유 |
+| `a10g` | 24 GB | 절약 모드 (`--preset fast`, 1024px 권장) |
+
+---
+
+## 자주 묻는 질문 / 문제 해결
+
+- **윈도우에서 "Python 3.10 or newer was not found" 오류:** [python.org](https://www.python.org/downloads/)에서 Python 3.10 이상을 설치(설치 시 **"Add python.exe to PATH"** 체크)한 뒤 `run_windows.bat`을 다시 더블클릭하세요.
+- **첫 번째 실행이 3~4분 걸려요:** 정상입니다! 최초 1회 실행 시 Modal 컨테이너 이미지 빌드와 See-through 모델 가중치(~10GB)를 `see-through-cache` 볼륨에 저장하기 때문입니다. 두 번째 실행부터는 약 35~60초 내에 끝납니다.
+- **GPU가 계속 켜져 있는지 확인하고 싶어요:** 터미널에서 `modal container list`를 입력하거나 [Modal 대시보드](https://modal.com/apps)에서 확인할 수 있습니다. 모든 GPU 워커는 60초 무응답 시 자동으로 완전 종료됩니다.
+
+---
+
 ## 개발 및 테스트
 
 ```bash
 pip install -e ".[dev]"
 pytest
+ruff check see_through_modal tests
 ```
 
 ---

@@ -10,11 +10,12 @@ No local 24GB+ GPU, no CUDA/PyTorch dependency hell, no public URLs, and **`$0` 
 
 ## Why `see-through-modal`?
 
-- **1-click Modal OAuth login (Private by default)** — Authenticate once with Modal's official browser OAuth (`see-through-modal login` / `modal setup`). **Zero public cloud URLs** are ever created — your local Web UI (`http://127.0.0.1:8765`) talks directly to your private Modal workspace over encrypted Modal RPC.
-- **`$0` idle cost (True Scale-to-Zero)** — No cloud CPU web server is deployed at all. The L40S GPU container spins up **only** when you click Run, processes your illustration in ~30–60s, and shuts down automatically after 60s idle.
-- **Persistent HuggingFace cache** — Model weights (~10 GB) download once into your `see-through-cache` Modal Volume (free within Modal's 1 TiB/mo volume tier) and load in seconds on every run after.
-- **Interactive Layer Inspector** — Preview every separated part (`hair`, `face`, `irides-l/r`, `eyelash-l/r`, `topwear`, `bottomwear`, etc.) on a checkerboard canvas with visibility toggles & Solo mode before opening Photoshop / Clip Studio Paint / Live2D Cubism.
-- **Optional 2K Anime Upscale** — Toggle `RealESRGAN_x4plus_anime_6B` (alpha-safe color bleeding, zero black halos) right on the Modal GPU in ~3 seconds.
+- **1-Click Windows Launch (`run_windows.bat`)** — Download the ZIP, double-click `run_windows.bat`, and start separating character layers in your browser. No `git`, no manual `venv`, no terminal commands required.
+- **Modal Official OAuth Login (100% Private)** — Sign in once with Modal's official browser OAuth flow. **Zero public cloud URLs** are ever created — your local Web UI (`http://127.0.0.1:8765`) talks directly to your own Modal workspace over encrypted RPC.
+- **`$0` Idle Cost (True Scale-to-Zero)** — No cloud CPU web server is deployed. The L40S GPU spins up **only** during the 30–60 seconds of layer decomposition and shuts down automatically after 60 seconds idle.
+- **Persistent HuggingFace Cache** — Model weights (~10 GB) download once into your `see-through-cache` Modal Volume (free within Modal's 1 TiB/month volume tier) and load quickly on every subsequent run.
+- **Interactive Layer Inspector** — Inspect every separated part (`hair`, `face`, `irides-l/r`, `eyelash-l/r`, `topwear`, `bottomwear`, etc.) on a checkerboard canvas with visibility toggles & Solo mode before opening Photoshop, Clip Studio Paint, or Live2D Cubism.
+- **Optional 2K Anime Upscale** — Toggle `RealESRGAN_x4plus_anime_6B` (alpha-safe edge color bleeding, zero black halos) right on the Modal GPU.
 
 ---
 
@@ -24,51 +25,61 @@ No local 24GB+ GPU, no CUDA/PyTorch dependency hell, no public URLs, and **`$0` 
 |---|---|---|---|
 | **Idle (not running)** | **0** (Web UI runs locally on your PC) | **0** (auto-stopped) | **`$0`** |
 | **Browsing Web UI / inspecting layers** | **0** | **0** | **`$0`** |
-| **Decomposing 1 illustration (warm cache)** | **0** | 1 × L40S for ~35–60s | **~$0.02 – $0.05 / image** |
+| **Decomposing 1 illustration (cached)** | **0** | 1 × L40S for ~35–60s | **~$0.02 – $0.05 / image** |
 
-> Modal provides **$30/month in free compute credits** on the Starter plan — enough for hundreds of character decompositions per month at no out-of-pocket cost.
+> Modal's free Starter plan includes **$30/month in free compute credits** — enough for hundreds of character decompositions per month at no out-of-pocket cost.
 
 ---
 
-## 3-Minute Quickstart
+## Quickstart
 
 ### Requirements
-- Python 3.10+
-- A free [Modal account](https://modal.com)
+- **Python 3.10+** — [Download Python](https://www.python.org/downloads/) *(on Windows, check **"Add python.exe to PATH"** during setup)*
+- A free **[Modal account](https://modal.com)**
 
-### 1. Install
+---
+
+### Option A — Windows 1-Click (Recommended for Windows Users)
+
+No `git` or command-line knowledge needed:
+
+1. **Download this repository**
+   - Click **Code → Download ZIP** on GitHub and extract it anywhere (e.g., `C:\see-through-modal`).
+2. **Double-click `run_windows.bat`**
+   - On the first run, it automatically detects Python 3.10+, creates `.venv`, installs dependencies, and opens **`http://127.0.0.1:8765`** in your browser.
+   - On future runs, double-clicking `run_windows.bat` opens the Web UI immediately.
+3. **Sign in with Modal OAuth (once)**
+   - Click the **Modal OAuth Login** button in the Web UI (this opens Modal's official browser sign-in page and saves your session to `%USERPROFILE%\.modal.toml`).
+4. **Drag & drop your illustration → click Run**
+   - The first run auto-deploys your private GPU worker and caches weights in Modal.
+   - Outputs (`.psd`, transparent PNG ZIP, checkerboard grid) are saved straight to `output\<filename>\` and can be opened with one click.
+
+---
+
+### Option B — macOS / Linux / Developer CLI
 
 ```bash
+# 1. Clone & install
 git clone https://github.com/JunnnnyWon/see-through-modal
 cd see-through-modal
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e .
-```
 
-*(Or with [`uv`](https://docs.astral.sh/uv/): `uv tool install .`)*
-
-### 2. Sign in with Modal Official OAuth (once)
-
-```bash
+# 2. Authenticate once with Modal official browser OAuth
 see-through-modal login
-```
 
-This opens Modal's official browser OAuth login page and saves your credentials to `~/.modal.toml` automatically. You can also click **Modal OAuth Login** directly inside the Web UI.
-
-### 3. Launch the Private Local Web UI
-
-```bash
+# 3. Launch the private local Web UI (http://127.0.0.1:8765)
 see-through-modal
 ```
 
-Your browser opens `http://127.0.0.1:8765`:
-1. Drag & drop an anime character illustration (PNG / JPG / WebP).
-2. Choose a preset (`Standard 1280px`, `Fast 1024px`, or `High Detail`) and optional **2K Anime Upscale**.
-3. Click **Run on Modal GPU** — the first run auto-deploys your private GPU worker and caches weights into `see-through-cache`.
-4. Inspect individual layers right in the browser, then open your local `./output/<name>/` folder for the `.psd` and transparent PNG layers!
+*(With [`uv`](https://docs.astral.sh/uv/): `uv run see-through-modal`)*
 
 ---
 
 ## CLI Usage (Single Image & Batch Folders)
+
+On Windows PowerShell / CMD (inside `.venv`), or macOS / Linux:
 
 ```bash
 # Single illustration -> saves PSD, transparent PNGs, ZIP, and preview grid to ./output/character/
@@ -86,7 +97,7 @@ see-through-modal run ./character.png --preset high --upscale-2k
 # Optional: pre-download model weights into Modal Volume ahead of time
 see-through-modal warmup
 
-# Check Modal auth & deploy status
+# Check Modal OAuth & deploy status
 see-through-modal status
 ```
 
@@ -94,7 +105,7 @@ see-through-modal status
 
 ## Output Files
 
-For an input `character.png`, outputs are saved to `./output/character/`:
+For an input `character.png`, outputs are saved to `output/character/`:
 
 ```text
 output/character/
@@ -126,11 +137,20 @@ output/character/
 
 ---
 
+## Troubleshooting
+
+- **"Python 3.10 or newer was not found" on Windows:** Install Python 3.10+ from [python.org](https://www.python.org/downloads/) and make sure **"Add python.exe to PATH"** is checked, then double-click `run_windows.bat` again.
+- **First run takes ~3–4 minutes:** Completely normal! The first run builds your private Modal image and downloads See-through weights (~10 GB) into your `see-through-cache` Modal Volume. Every run after that loads from cache in ~35–60s.
+- **Check if any GPU is still running:** Run `modal container list` (or check your [Modal dashboard](https://modal.com/apps)). All GPU workers automatically stop after 60s of inactivity.
+
+---
+
 ## Development & Tests
 
 ```bash
 pip install -e ".[dev]"
 pytest
+ruff check see_through_modal tests
 ```
 
 ---
@@ -139,4 +159,4 @@ pytest
 
 - Wrapper code in this repository is licensed under the **MIT License** ([LICENSE](./LICENSE)).
 - Core layer decomposition model: **[shitagaki-lab/see-through](https://github.com/shitagaki-lab/see-through)** (*Single-image Layer Decomposition for Anime Characters*, SIGGRAPH 2026), licensed under the **Apache License 2.0**.
-- Model checkpoints downloaded at runtime are subject to their respective upstream HuggingFace / Real-ESRGAN licenses.
+- Model checkpoints downloaded at runtime are governed by their respective upstream HuggingFace / Real-ESRGAN licenses.

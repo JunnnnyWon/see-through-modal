@@ -124,3 +124,18 @@ def test_run_decompose_retries_once_on_not_found(
     mock_redeploy.assert_called_once()
     assert invoker.call_count == 2
     assert summary["layer_count"] == 2
+
+
+def test_windows_launcher_and_utf8_env() -> None:
+    from see_through_modal.client import _utf8_env
+
+    env = _utf8_env()
+    assert env["PYTHONUTF8"] == "1"
+    assert env["PYTHONIOENCODING"] == "utf-8"
+
+    bat = Path(__file__).resolve().parent.parent / "run_windows.bat"
+    assert bat.exists()
+    content = bat.read_text(encoding="utf-8")
+    assert "PYTHONUTF8=1" in content
+    assert "-m see_through_modal" in content
+

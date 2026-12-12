@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 import subprocess
 import threading
@@ -36,7 +37,7 @@ def _open_path_in_os(path: Path) -> bool:
         if sys_name == "Darwin":
             subprocess.Popen(["open", str(path)])
         elif sys_name == "Windows":
-            subprocess.Popen(["explorer", str(path)])
+            os.startfile(str(path))  # type: ignore[attr-defined]
         else:
             subprocess.Popen(["xdg-open", str(path)])
         return True
