@@ -21,6 +21,7 @@ from see_through_modal.client import (
     get_modal_auth_status,
     is_deploy_needed,
     launch_modal_oauth_login,
+    logout_modal,
     run_decompose,
 )
 from see_through_modal.config import (
@@ -102,6 +103,14 @@ def create_app(default_output_dir: Path | None = None) -> FastAPI:
             return {"status": "already_running"}
         login_proc_holder["proc"] = launch_modal_oauth_login()
         return {"status": "started"}
+
+    @app.post("/api/logout")
+    def api_logout() -> dict[str, Any]:
+        proc = login_proc_holder["proc"]
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+        login_proc_holder["proc"] = None
+        return logout_modal()
 
     @app.post("/api/decompose")
     async def api_decompose(

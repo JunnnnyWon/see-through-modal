@@ -664,6 +664,7 @@
       <div class="header-right">
         <span id="authPill" class="auth-pill warn"><span class="dot"></span>Checking Modal...</span>
         <button id="loginBtn" class="dark" style="display:none;">Modal OAuth Login</button>
+        <button id="logoutBtn" style="display:none;">로그아웃</button>
       </div>
     </header>
 
@@ -948,12 +949,14 @@
 
         const pill = $('authPill');
         const loginBtn = $('loginBtn');
+        const logoutBtn = $('logoutBtn');
         const banner = $('authBanner');
 
         if (isAuthed) {
           pill.className = 'auth-pill ok';
           pill.innerHTML = `<span class="dot"></span>Modal: ${data.auth.profile || 'connected'}`;
           loginBtn.style.display = 'none';
+          logoutBtn.style.display = 'inline-flex';
           banner.classList.remove('visible');
         } else {
           pill.className = 'auth-pill warn';
@@ -961,6 +964,7 @@
             ? '<span class="dot"></span>Waiting for Modal OAuth...'
             : '<span class="dot"></span>Not logged in';
           loginBtn.style.display = 'inline-flex';
+          logoutBtn.style.display = 'none';
           banner.classList.add('visible');
         }
 
@@ -1064,6 +1068,18 @@
 
     $('loginBtn').addEventListener('click', triggerLogin);
     $('bannerLoginBtn').addEventListener('click', triggerLogin);
+    $('logoutBtn').addEventListener('click', async () => {
+      if (!confirm('Modal 계정을 로그아웃할까요?\n(이 PC의 로컬 Modal 로그인 정보가 삭제됩니다.)')) {
+        return;
+      }
+      $('logoutBtn').disabled = true;
+      try {
+        await fetch('/api/logout', { method: 'POST' });
+        await refreshStatus();
+      } finally {
+        $('logoutBtn').disabled = false;
+      }
+    });
 
     const dropzone = $('dropzone');
     const fileInput = $('fileInput');

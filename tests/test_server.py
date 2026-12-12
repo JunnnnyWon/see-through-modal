@@ -45,6 +45,29 @@ def test_decompose_rejects_resolution_over_max(tmp_path: Path) -> None:
     assert "1536" in r.json()["detail"]
 
 
+def test_logout_endpoint_clears_auth(tmp_path: Path, monkeypatch) -> None:
+    cfg = tmp_path / ".modal.toml"
+    cfg.write_text(
+        '[myws]\ntoken_id = "ak-x"\ntoken_secret = "as-x"\nactive = true\n',
+        encoding="utf-8",
+    )
+    vf = tmp_path / "deployed_version"
+    vf.write_text("0.2.0", encoding="utf-8")
+    monkeypatch.delenv("MODAL_TOKEN_ID", raising=False)
+    monkeypatch.delenv("MODAL_TOKEN_SECRET", raising=False)
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(cfg))
+    monkeypatch.setattr("see_through_modal.client._deployed_version_file", lambda: vf)
+
+    client = TestClient(create_app(default_output_dir=tmp_path))
+    assert client.get("/api/status").json()["auth"]["authenticated"] is True
+
+    r_out = client.post("/api/logout")
+    assert r_out.status_code == 200
+    assert r_out.json()["logged_out"] is True
+    assert client.get("/api/status").json()["auth"]["authenticated"] is False
+
+
+
 def test_decompose_upload_rejects_bad_extension(tmp_path: Path) -> None:
     client = TestClient(create_app(default_output_dir=tmp_path))
     r = client.post(

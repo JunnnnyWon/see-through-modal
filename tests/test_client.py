@@ -186,3 +186,30 @@ def test_post_startup_login_reloads_credentials(
     mock_override.assert_any_call("token_secret", "as-fresh")
 
 
+def test_logout_modal_clears_config_and_deployed_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from see_through_modal.client import logout_modal
+
+    cfg = tmp_path / ".modal.toml"
+    cfg.write_text(
+        '[ws]\ntoken_id = "ak-1"\ntoken_secret = "as-1"\nactive = true\n',
+        encoding="utf-8",
+    )
+    vf = tmp_path / "deployed_version"
+    vf.write_text(__version__, encoding="utf-8")
+
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(cfg))
+    monkeypatch.setenv("MODAL_TOKEN_ID", "ak-env")
+    monkeypatch.setenv("MODAL_TOKEN_SECRET", "as-env")
+    monkeypatch.setattr("see_through_modal.client._deployed_version_file", lambda: vf)
+
+    res = logout_modal()
+    assert res["logged_out"] is True
+    assert res["removed_config"] is True
+    assert res["auth"]["authenticated"] is False
+    assert not cfg.exists()
+    assert not vf.exists()
+
+
+

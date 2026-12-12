@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -188,6 +189,33 @@ def launch_modal_oauth_login() -> subprocess.Popen[str]:
         errors="replace",
         env=_utf8_env(),
     )
+
+
+def logout_modal() -> dict[str, Any]:
+    """Disconnect local Modal credentials and reset deploy state for account switching."""
+    removed_config = False
+    cfg_path = Path(os.environ.get("MODAL_CONFIG_PATH") or (Path.home() / ".modal.toml"))
+    if cfg_path.exists():
+        cfg_path.unlink()
+        removed_config = True
+
+    os.environ.pop("MODAL_TOKEN_ID", None)
+    os.environ.pop("MODAL_TOKEN_SECRET", None)
+
+    with suppress(RuntimeError, KeyError, AttributeError):
+        modal.config.config.override_locally("token_id", "")
+        modal.config.config.override_locally("token_secret", "")
+
+    # Clear cached deployed version so a newly signed-in workspace auto-deploys cleanly
+    vf = _deployed_version_file()
+    if vf.exists():
+        vf.unlink()
+
+    return {
+        "logged_out": True,
+        "removed_config": removed_config,
+        "auth": get_modal_auth_status(),
+    }
 
 
 def _safe_folder_stem(filename: str) -> str:

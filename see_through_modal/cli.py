@@ -16,6 +16,7 @@ from see_through_modal.client import (
     get_deployed_version,
     get_modal_auth_status,
     launch_modal_oauth_login,
+    logout_modal,
     run_decompose,
     run_warmup,
 )
@@ -172,6 +173,12 @@ def _cmd_login(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_logout(_args: argparse.Namespace) -> int:
+    logout_modal()
+    print("Logged out of Modal (removed local credentials).")
+    return 0
+
+
 def _cmd_status(_args: argparse.Namespace) -> int:
     auth = get_modal_auth_status()
     deployed = get_deployed_version()
@@ -249,6 +256,10 @@ def build_parser() -> argparse.ArgumentParser:
     # Login
     p_login = sub.add_parser("login", help="Authenticate with Modal official browser OAuth")
     p_login.set_defaults(func=_cmd_login)
+
+    # Logout
+    p_logout = sub.add_parser("logout", help="Remove local Modal credentials and sign out")
+    p_logout.set_defaults(func=_cmd_logout)
 
     # Status
     p_status = sub.add_parser("status", help="Show Modal authentication and deploy status")
