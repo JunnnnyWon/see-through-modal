@@ -5,12 +5,30 @@ from __future__ import annotations
 import io
 import json
 import math
+import shutil
 import tarfile
 import zipfile
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw
+
+
+def clean_run_output_dir(dest_dir: Path) -> None:
+    """Remove stale generated artifacts from a previous run in dest_dir.
+
+    Raises PermissionError on Windows if a previous output file is locked (e.g. open in Photoshop).
+    """
+    if not dest_dir.exists():
+        return
+    for sub in ("layers_png", "layers_png_2k", "layers_png_4k"):
+        sub_path = dest_dir / sub
+        if sub_path.exists():
+            shutil.rmtree(sub_path)
+    for pattern in ("*.psd", "layers_png*.zip", "layers_grid.png", "layers_manifest.json"):
+        for f in dest_dir.glob(pattern):
+            if f.is_file():
+                f.unlink()
 
 
 def extract_archive_safely(archive_bytes: bytes, dest_dir: Path) -> list[Path]:
@@ -151,8 +169,36 @@ def finalize_local_output(dest_dir: Path) -> dict[str, Any]:
     psd_name = manifest.get("psd_filename")
     psd_path = (dest_dir / psd_name) if psd_name and (dest_dir / psd_name).exists() else None
     if psd_path is None:
-        psds = [p for p in sorted(dest_dir.glob("*.psd")) if not p.name.endswith("_depth.psd")]
+        psds = [
+            p
+            for p in sorted(dest_dir.glob("*.psd"))
+            if not p.name.endswith(("_depth.psd", "_2k.psd", "_4k.psd"))
+        ]
         psd_path = psds[0] if psds else None
+
+    psd_2k_name = manifest.get("psd_2k_filename")
+    psd_2k_path = (
+        (dest_dir / psd_2k_name) if psd_2k_name and (dest_dir / psd_2k_name).exists() else None
+    )
+    if psd_2k_path is None:
+        psds_2k = sorted(dest_dir.glob("*_2k.psd"))
+        psd_2k_path = psds_2k[0] if psds_2k else None
+
+    psd_4k_name = manifest.get("psd_4k_filename")
+    psd_4k_path = (
+        (dest_dir / psd_4k_name) if psd_4k_name and (dest_dir / psd_4k_name).exists() else None
+    )
+    if psd_4k_path is None:
+        psds_4k = sorted(dest_dir.glob("*_4k.psd"))
+        psd_4k_path = psds_4k[0] if psds_4k else None
+
+    upscale_mode = manifest.get("upscale_mode")
+    if upscale_mode == "4x" and psd_4k_path:
+        primary_psd_path = psd_4k_path
+    elif upscale_mode == "2x" and psd_2k_path:
+        primary_psd_path = psd_2k_path
+    else:
+        primary_psd_path = psd_4k_path or psd_2k_path or psd_path
 
     depth_psds = sorted(dest_dir.glob("*_depth.psd"))
     depth_psd_path = depth_psds[0] if depth_psds else None
@@ -160,6 +206,9 @@ def finalize_local_output(dest_dir: Path) -> dict[str, Any]:
     return {
         "output_dir": str(dest_dir),
         "psd_path": str(psd_path) if psd_path else None,
+        "psd_2k_path": str(psd_2k_path) if psd_2k_path else None,
+        "psd_4k_path": str(psd_4k_path) if psd_4k_path else None,
+        "primary_psd_path": str(primary_psd_path) if primary_psd_path else None,
         "depth_psd_path": str(depth_psd_path) if depth_psd_path else None,
         "grid_path": str(grid_path) if grid_path else None,
         "zip_path": str(zip_path) if zip_path else None,

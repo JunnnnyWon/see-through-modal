@@ -248,6 +248,9 @@ def create_app(default_output_dir: Path | None = None) -> FastAPI:
         res = _get_done_result(job_id)
         key_map = {
             "psd": "psd_path",
+            "psd_2k": "psd_2k_path",
+            "psd_4k": "psd_4k_path",
+            "primary_psd": "primary_psd_path",
             "depth_psd": "depth_psd_path",
             "zip": "zip_path",
             "zip_2k": "zip_2k_path",

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "see-through-modal"
-version = "0.3.0"
+version = "0.3.1"
 description = "Run See-through anime character layer decomposition on Modal GPU cloud via a private local Web UI and 1-line CLI."
 readme = "README.md"
 license = { file = "LICENSE" }

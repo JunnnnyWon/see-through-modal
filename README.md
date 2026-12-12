@@ -117,12 +117,16 @@ For an input `character.png`, outputs are saved to `output/character/`:
 
 ```text
 output/character/
-├── character.psd           # Multi-layered PSD (Photoshop / Clip Studio / Live2D Cubism ready)
+├── character.psd           # Base-resolution multi-layered PSD (Photoshop / Clip Studio / Live2D Cubism)
+├── character_2k.psd        # (With --upscale 2x) Alpha-safe 2K upscaled multi-layered PSD
+├── character_4k.psd        # (With --upscale 4x) Alpha-safe 4K upscaled multi-layered PSD
 ├── character_depth.psd     # Pseudo-depth layered PSD (omit with --no-depth)
 ├── layers_png/             # Ordered full-canvas transparent PNGs (00_legwear.png, 01_...)
 ├── layers_png.zip          # Ready-to-share ZIP of all transparent PNG layers
-├── layers_png_2k/          # (Optional, --upscale-2k) Alpha-safe 2K RealESRGAN Anime PNGs
-├── layers_png_2k.zip       # (Optional, --upscale-2k) ZIP of 2K transparent PNGs
+├── layers_png_2k/          # (With --upscale 2x) Alpha-safe 2K RealESRGAN Anime PNGs
+├── layers_png_2k.zip       # (With --upscale 2x) ZIP of 2K transparent PNGs
+├── layers_png_4k/          # (With --upscale 4x) Alpha-safe 4K RealESRGAN Anime PNGs
+├── layers_png_4k.zip       # (With --upscale 4x) ZIP of 4K transparent PNGs
 ├── layers_grid.png         # Checkerboard contact sheet of all separated parts
 └── layers_manifest.json    # Layer order, bounding boxes, and run metadata
 ```

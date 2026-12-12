@@ -114,11 +114,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
             print(f"\nFailed on {img_path.name}: {exc}", file=sys.stderr)
             return 1
 
+        out_w = summary.get("output_width") or summary["width"]
+        out_h = summary.get("output_height") or summary["height"]
         print(
             f"  Done in {summary['elapsed_sec']}s on {summary['gpu']} "
-            f"({summary['layer_count']} layers, {summary['width']}x{summary['height']})"
+            f"({summary['layer_count']} layers, {out_w}x{out_h})"
         )
         print(f"  Output folder: {summary['output_dir']}")
+        if summary.get("psd_4k_path"):
+            print(f"  4K PSD       : {summary['psd_4k_path']}")
+        if summary.get("psd_2k_path"):
+            print(f"  2K PSD       : {summary['psd_2k_path']}")
         if summary["psd_path"]:
             print(f"  PSD          : {summary['psd_path']}")
         if summary["zip_path"]:

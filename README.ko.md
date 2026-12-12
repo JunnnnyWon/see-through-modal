@@ -115,12 +115,16 @@ see-through-modal status
 
 ```text
 output/character/
-├── character.psd           # 레이어 분리 PSD (Photoshop / 클립스튜디오 / Live2D Cubism 바로 불러오기)
+├── character.psd           # 원본 해상도 레이어 분리 PSD (Photoshop / 클립스튜디오 / Live2D Cubism)
+├── character_2k.psd        # (2x 업스케일 시) 알파-세이프 2K 업스케일 멀티레이어 PSD
+├── character_4k.psd        # (4x 업스케일 시) 알파-세이프 4K 업스케일 멀티레이어 PSD
 ├── character_depth.psd     # 깊이 맵 PSD (--no-depth로 생략 가능)
 ├── layers_png/             # 순서 번호가 붙은 전체 캔버스 투명 PNG (00_legwear.png, 01_...)
 ├── layers_png.zip          # 전체 투명 PNG 일괄 ZIP
-├── layers_png_2k/          # (--upscale-2k 사용 시) 알파-세이프 2K 업스케일 PNG
-├── layers_png_2k.zip       # (--upscale-2k 사용 시) 2K PNG 일괄 ZIP
+├── layers_png_2k/          # (2x 업스케일 시) 알파-세이프 2K 업스케일 PNG
+├── layers_png_2k.zip       # (2x 업스케일 시) 2K PNG 일괄 ZIP
+├── layers_png_4k/          # (4x 업스케일 시) 알파-세이프 4K 업스케일 PNG
+├── layers_png_4k.zip       # (4x 업스케일 시) 4K PNG 일괄 ZIP
 ├── layers_grid.png         # 전체 파츠를 한눈에 확인하는 체커보드 검수 시트
 └── layers_manifest.json    # 레이어 순서, BBox, 실행 옵션 메타데이터
 ```

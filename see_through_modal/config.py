@@ -118,13 +118,13 @@ UPSCALE_PROFILES: dict[UpscaleMode, UpscaleProfile] = {
     ),
     "2x": UpscaleProfile(
         key="2x",
-        label="2x 애니메 업스케일 (2K, 권장)",
-        description="RealESRGAN_x4plus_anime_6B 4x 추론 후 Lanczos 2x 슈퍼샘플링 (알파 할로 방지, 가장 깔끔한 선화).",
+        label="2x 애니메 업스케일 (2K PSD + PNG, 권장)",
+        description="RealESRGAN_x4plus_anime_6B 4x 추론 후 Lanczos 2x 슈퍼샘플링으로 2K 멀티레이어 PSD와 투명 PNG를 함께 생성합니다.",
     ),
     "4x": UpscaleProfile(
         key="4x",
-        label="4x 초고해상도 업스케일 (4K)",
-        description="RealESRGAN_x4plus_anime_6B 4배 원본 그대로 출력 (예: 1280→5120px). 선화 확대 작업용, 용량이 큽니다.",
+        label="4x 초고해상도 업스케일 (4K PSD + PNG)",
+        description="RealESRGAN_x4plus_anime_6B 4배 원본 그대로 4K 멀티레이어 PSD와 투명 PNG를 생성합니다 (예: 1280→5120px, 용량이 큽니다).",
     ),
 }
 

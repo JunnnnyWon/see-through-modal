@@ -39,7 +39,7 @@ ESRGAN_URL = (
     "https://github.com/xinntao/Real-ESRGAN/releases/download/"
     "v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth"
 )
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.1"
 
 app = modal.App(APP_NAME)
 cache_vol = modal.Volume.from_name(CACHE_VOLUME_NAME, create_if_missing=True)
@@ -170,8 +170,13 @@ def _load_esrgan_model():
     esrgan_dir.mkdir(parents=True, exist_ok=True)
     weights_path = esrgan_dir / "RealESRGAN_x4plus_anime_6B.pth"
     downloaded = False
-    if not weights_path.exists():
-        urllib.request.urlretrieve(ESRGAN_URL, weights_path)
+    if not weights_path.exists() or weights_path.stat().st_size < 1_000_000:
+        tmp_path = weights_path.with_suffix(".pth.tmp")
+        urllib.request.urlretrieve(ESRGAN_URL, tmp_path)
+        if tmp_path.stat().st_size < 1_000_000:
+            tmp_path.unlink(missing_ok=True)
+            raise RuntimeError("Downloaded RealESRGAN weights appear incomplete or corrupted.")
+        tmp_path.replace(weights_path)
         downloaded = True
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -242,8 +247,11 @@ def _upscale_layers_cuda(
     factor: int = 2,
     model: Any = None,
     device: Any = None,
-) -> None:
-    """Alpha-safe RealESRGAN_x4plus_anime_6B upscale on CUDA (2x supersampled or 4x native)."""
+) -> bool:
+    """Alpha-safe RealESRGAN_x4plus_anime_6B upscale on CUDA (2x supersampled or 4x native).
+
+    Returns True if ESRGAN weights were freshly downloaded and should be committed to cache_vol.
+    """
     import cv2
     import numpy as np
     import torch
@@ -252,8 +260,9 @@ def _upscale_layers_cuda(
     if factor not in (2, 4):
         raise ValueError(f"Unsupported upscale factor: {factor}")
 
+    downloaded = False
     if model is None or device is None:
-        model, device, _ = _load_esrgan_model()
+        model, device, downloaded = _load_esrgan_model()
 
     out_dir.mkdir(parents=True, exist_ok=True)
     tile = 512
@@ -314,6 +323,54 @@ def _upscale_layers_cuda(
             out[y1 * factor : y2 * factor, x1 * factor : x2 * factor, :3] = rgb_up
             out[y1 * factor : y2 * factor, x1 * factor : x2 * factor, 3] = a_up
         Image.fromarray(out).save(out_dir / lp.name)
+
+    return downloaded
+
+
+def _build_upscaled_psd(
+    layer_records: list[dict[str, Any]],
+    upscaled_dir: Path,
+    canvas_size: tuple[int, int],
+    out_psd_path: Path,
+) -> Path:
+    """Assemble tightly-cropped upscaled RGBA layers into a multi-layer PSD file."""
+    import numpy as np
+    from PIL import Image
+    from psd_tools import PSDImage
+    from psd_tools.api.layers import PixelLayer
+
+    out_w, out_h = canvas_size
+    out_psd = PSDImage.new("RGBA", (out_w, out_h))
+
+    for rec in layer_records:
+        png_path = upscaled_dir / rec["filename"]
+        if not png_path.exists():
+            continue
+        im = Image.open(png_path).convert("RGBA")
+        arr = np.asarray(im, dtype=np.uint8)
+        ys, xs = np.where(arr[..., 3] > 0)
+        if len(ys) > 0:
+            y1, y2 = int(ys.min()), int(ys.max()) + 1
+            x1, x2 = int(xs.min()), int(xs.max()) + 1
+            crop = im.crop((x1, y1, x2, y2))
+        else:
+            x1, y1 = 0, 0
+            crop = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
+
+        new_layer = PixelLayer.frompil(crop, out_psd, name=rec["name"], top=y1, left=x1)
+        # PixelLayer.frompil attaches a redundant user layer mask on top of the RGBA alpha channel,
+        # which squares semi-transparent alpha when composited; remove it to keep exact alpha.
+        if new_layer.has_mask():
+            new_layer.remove_mask()
+        if rec.get("opacity") is not None:
+            new_layer.opacity = int(rec["opacity"])
+        if rec.get("blend_mode") is not None:
+            new_layer.blend_mode = rec["blend_mode"]
+        if rec.get("visible") is not None:
+            new_layer.visible = bool(rec["visible"])
+
+    out_psd.save(out_psd_path)
+    return out_psd_path
 
 
 def _run_seethrough_decompose(
@@ -415,14 +472,23 @@ def _run_seethrough_decompose(
         layers_dir.mkdir(exist_ok=True)
 
         layer_manifest: list[dict[str, Any]] = []
+        layer_psd_records: list[dict[str, Any]] = []
         exported_pngs: list[Path] = []
         for idx, layer in enumerate(psd):
             full = np.zeros((canvas_h, canvas_w, 4), dtype=np.uint8)
-            comp = layer.composite()
+            # Prefer topil() so psd-tools does not double-apply the redundant user layer mask
+            comp = layer.topil() if hasattr(layer, "topil") else None
+            if comp is None:
+                comp = layer.composite()
             lx1, ly1, lx2, ly2 = layer.bbox
             if comp is not None and lx2 > lx1 and ly2 > ly1:
                 arr = np.asarray(comp.convert("RGBA"), dtype=np.uint8)
-                full[ly1:ly2, lx1:lx2] = arr
+                cx1, cy1 = max(0, lx1), max(0, ly1)
+                cx2, cy2 = min(canvas_w, lx2), min(canvas_h, ly2)
+                if cx2 > cx1 and cy2 > cy1:
+                    full[cy1:cy2, cx1:cx2] = arr[
+                        cy1 - ly1 : cy2 - ly1, cx1 - lx1 : cx2 - lx1
+                    ]
             safe_nm = _sanitize_layer_name(layer.name)
             png_name = f"{idx:02d}_{safe_nm}.png"
             png_path = layers_dir / png_name
@@ -436,28 +502,55 @@ def _run_seethrough_decompose(
                     "bbox": [int(lx1), int(ly1), int(lx2), int(ly2)],
                 }
             )
+            layer_psd_records.append(
+                {
+                    "name": layer.name,
+                    "filename": png_name,
+                    "opacity": layer.opacity,
+                    "blend_mode": layer.blend_mode,
+                    "visible": layer.visible,
+                }
+            )
 
-        if upscale_mode == "2x" and exported_pngs:
-            _upscale_layers_cuda(
+        upscale_factor = 1
+        psd_2k_name: str | None = None
+        psd_4k_name: str | None = None
+        if upscale_mode in ("2x", "4x") and exported_pngs:
+            # Release fragmented diffusion VRAM before running RealESRGAN upscaling
+            gc.collect()
+            torch.cuda.empty_cache()
+
+            upscale_factor = 2 if upscale_mode == "2x" else 4
+            tag = "2k" if upscale_factor == 2 else "4k"
+            up_layers_dir = output_dir / f"layers_png_{tag}"
+            downloaded_esrgan = _upscale_layers_cuda(
                 exported_pngs,
-                output_dir / "layers_png_2k",
-                factor=2,
+                up_layers_dir,
+                factor=upscale_factor,
                 model=esrgan_model,
                 device=esrgan_device,
             )
-        elif upscale_mode == "4x" and exported_pngs:
-            _upscale_layers_cuda(
-                exported_pngs,
-                output_dir / "layers_png_4k",
-                factor=4,
-                model=esrgan_model,
-                device=esrgan_device,
+            if downloaded_esrgan:
+                cache_vol.commit()
+
+            up_psd_path = output_dir / f"{main_psd_path.stem}_{tag}.psd"
+            _build_upscaled_psd(
+                layer_psd_records,
+                up_layers_dir,
+                (int(canvas_w * upscale_factor), int(canvas_h * upscale_factor)),
+                up_psd_path,
             )
+            if upscale_factor == 2:
+                psd_2k_name = up_psd_path.name
+            else:
+                psd_4k_name = up_psd_path.name
 
         if not include_depth_psd:
             for dp in output_dir.glob("*_depth.psd"):
                 dp.unlink(missing_ok=True)
 
+        out_w = int(canvas_w * upscale_factor)
+        out_h = int(canvas_h * upscale_factor)
         manifest = {
             "version": APP_VERSION,
             "stem": stem,
@@ -467,10 +560,15 @@ def _run_seethrough_decompose(
             "inference_steps": inference_steps,
             "tblr_split": tblr_split,
             "upscale_mode": upscale_mode,
+            "upscale_factor": upscale_factor,
             "upscale_2k": upscale_mode == "2x",
             "canvas_width": int(canvas_w),
             "canvas_height": int(canvas_h),
+            "output_width": out_w,
+            "output_height": out_h,
             "psd_filename": main_psd_path.name,
+            "psd_2k_filename": psd_2k_name,
+            "psd_4k_filename": psd_4k_name,
             "layer_count": len(layer_manifest),
             "layers": layer_manifest,
         }
@@ -482,6 +580,8 @@ def _run_seethrough_decompose(
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             for p in sorted(output_dir.rglob("*")):
                 if p.is_file():
+                    if saved_dir in p.parents:
+                        continue
                     tar.add(p, arcname=str(p.relative_to(output_dir)))
 
         gc.collect()
@@ -500,11 +600,16 @@ def _run_seethrough_decompose(
             "layer_count": len(layer_manifest),
             "width": int(canvas_w),
             "height": int(canvas_h),
+            "output_width": out_w,
+            "output_height": out_h,
+            "upscale_factor": upscale_factor,
             "elapsed_sec": elapsed,
             "timings": timings,
             "gpu": gpu_label,
             "upscale_mode": upscale_mode,
             "upscaled_2k": upscale_mode == "2x",
+            "psd_2k_filename": psd_2k_name,
+            "psd_4k_filename": psd_4k_name,
             "version": APP_VERSION,
         }
 
@@ -588,7 +693,7 @@ class SeeThroughWorker_L40S(_SnapshotGpuWorker):
 
 @app.cls(
     image=image,
-    gpu="A100",
+    gpu="A100-80GB",
     cpu=4,
     memory=49152,
     timeout=1800,
@@ -599,7 +704,7 @@ class SeeThroughWorker_L40S(_SnapshotGpuWorker):
     volumes={CACHE_MOUNT: cache_vol},
 )
 class SeeThroughWorker_A100(_SnapshotGpuWorker):
-    gpu_label = "A100"
+    gpu_label = "A100-80GB"
     group_offload = False
 
 

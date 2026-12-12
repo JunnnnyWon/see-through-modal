@@ -20,7 +20,11 @@ except ImportError:  # pragma: no cover - Python 3.10 fallback
 
 from see_through_modal import APP_NAME, __version__
 from see_through_modal.config import GPU_PROFILES, DecomposeOptions
-from see_through_modal.postprocess import extract_archive_safely, finalize_local_output
+from see_through_modal.postprocess import (
+    clean_run_output_dir,
+    extract_archive_safely,
+    finalize_local_output,
+)
 
 ProgressCallback = Callable[[str, str], None]
 
@@ -224,6 +228,21 @@ def _safe_folder_stem(filename: str) -> str:
     return safe or "character"
 
 
+def _prepare_target_dir(output_dir: Path, filename: str) -> Path:
+    """Return a clean output folder, falling back to a numbered suffix if locked on Windows."""
+    base_stem = _safe_folder_stem(filename)
+    candidate = output_dir / base_stem
+    try:
+        clean_run_output_dir(candidate)
+        return candidate
+    except PermissionError:
+        for n in range(2, 100):
+            alt = output_dir / f"{base_stem}_{n}"
+            if not alt.exists():
+                return alt
+        raise
+
+
 def _invoke_worker_decompose(
     *,
     img_bytes: bytes,
@@ -278,9 +297,15 @@ def run_decompose(
     try:
         res = _invoke_worker_decompose(img_bytes=img_bytes, filename=filename, options=opts)
     except Exception as exc:
-        # If the user deleted the app on Modal dashboard, auto-redeploy once cleanly
+        # Auto-redeploy once if the app was deleted on Modal or has an outdated worker signature
         exc_name = type(exc).__name__
-        if auto_deploy and ("NotFoundError" in exc_name or "not found" in str(exc).lower()):
+        exc_msg = str(exc).lower()
+        needs_redeploy = (
+            "NotFoundError" in exc_name
+            or "not found" in exc_msg
+            or (isinstance(exc, TypeError) and "unexpected keyword" in exc_msg)
+        )
+        if auto_deploy and needs_redeploy:
             deploy_modal_app(progress_cb=progress_cb)
             if progress_cb:
                 progress_cb("running", "Retrying See-through inference after redeploy...")
@@ -291,7 +316,7 @@ def run_decompose(
     if progress_cb:
         progress_cb("saving", "Extracting PSD, transparent PNG layers, and preview grid...")
 
-    target_dir = output_dir / _safe_folder_stem(filename)
+    target_dir = _prepare_target_dir(output_dir, filename)
     extract_archive_safely(res["archive"], target_dir)
     # Also save original input image alongside outputs for side-by-side comparison in Web UI
     ext = Path(filename).suffix.lower() or ".png"
@@ -303,8 +328,24 @@ def run_decompose(
     summary["layer_count"] = res.get("layer_count", len(summary["manifest"].get("layers", [])))
     summary["width"] = res.get("width", summary["manifest"].get("canvas_width"))
     summary["height"] = res.get("height", summary["manifest"].get("canvas_height"))
-    summary["upscale_mode"] = res.get("upscale_mode", opts.upscale_mode)
-    summary["upscaled_2k"] = bool(res.get("upscaled_2k", opts.upscale_2k))
+    resolved_mode = res.get("upscale_mode", opts.upscale_mode)
+    default_factor = 4 if resolved_mode == "4x" else (2 if resolved_mode == "2x" else 1)
+    factor = int(res.get("upscale_factor", summary["manifest"].get("upscale_factor", default_factor)))
+    summary["upscale_mode"] = resolved_mode
+    summary["upscale_factor"] = factor
+    summary["upscaled_2k"] = bool(res.get("upscaled_2k", resolved_mode == "2x"))
+    summary["output_width"] = res.get(
+        "output_width",
+        summary["manifest"].get("output_width")
+        or (int(summary["width"]) * factor if summary["width"] else None),
+    )
+    summary["output_height"] = res.get(
+        "output_height",
+        summary["manifest"].get("output_height")
+        or (int(summary["height"]) * factor if summary["height"] else None),
+    )
+    if "timings" in res:
+        summary["timings"] = res["timings"]
     summary["original_path"] = str(target_dir / f"original_input{ext}")
     return summary
 

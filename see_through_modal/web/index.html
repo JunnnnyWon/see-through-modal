@@ -457,14 +457,15 @@
     }
 
     .stage-bar {
-      height: 50px;
-      padding: 0 18px;
+      min-height: 50px;
+      padding: 8px 18px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 8px 12px;
       flex-shrink: 0;
     }
     .stage-bar-group {
@@ -800,9 +801,10 @@
           </div>
           <div class="stage-bar-group">
             <button id="dlPsdBtn" class="primary" disabled>PSD 다운로드</button>
-            <button id="dlZipBtn" disabled>PNG ZIP</button>
+            <button id="dlOrigPsdBtn" style="display:none;">원본 PSD</button>
             <button id="dlZip2kBtn" style="display:none;">2K PNG ZIP</button>
             <button id="dlZip4kBtn" style="display:none;">4K PNG ZIP</button>
+            <button id="dlZipBtn" disabled>PNG ZIP</button>
             <button id="openFolderBtn" disabled>출력 폴더 열기</button>
           </div>
         </div>
@@ -841,6 +843,7 @@
     let selectedFile = null;
     let isAuthed = false;
     let currentJobId = null;
+    let currentPrimaryPsdKind = 'psd';
     let currentLayers = [];
     let visibleSet = new Set();
     let soloIndex = null;
@@ -1197,8 +1200,11 @@
       showingOriginal = false;
 
       $('layerCountBadge').textContent = String(currentLayers.length);
-      const upLabel = res.upscale_mode && res.upscale_mode !== 'none' ? ` · +${res.upscale_mode}` : '';
-      $('stageMeta').textContent = `${res.width}×${res.height} · ${currentLayers.length} layers · ${res.gpu}${upLabel}`;
+      const outW = res.output_width || res.width;
+      const outH = res.output_height || res.height;
+      const isUpscaled = Boolean(res.upscale_mode && res.upscale_mode !== 'none');
+      const upLabel = isUpscaled ? ` (+${res.upscale_mode})` : '';
+      $('stageMeta').textContent = `${outW}×${outH}${upLabel} · ${currentLayers.length} layers · ${res.gpu}`;
 
       vp.innerHTML = '';
       const origImg = document.createElement('img');
@@ -1244,7 +1250,26 @@
 
       $('toggleOriginalBtn').disabled = false;
       $('showAllBtn').disabled = false;
-      $('dlPsdBtn').disabled = !res.psd_path;
+
+      if (res.psd_4k_path) {
+        currentPrimaryPsdKind = 'psd_4k';
+        $('dlPsdBtn').textContent = '4K PSD 다운로드';
+        $('dlPsdBtn').disabled = false;
+        $('dlOrigPsdBtn').style.display = res.psd_path ? 'inline-flex' : 'none';
+      } else if (res.psd_2k_path) {
+        currentPrimaryPsdKind = 'psd_2k';
+        $('dlPsdBtn').textContent = '2K PSD 다운로드';
+        $('dlPsdBtn').disabled = false;
+        $('dlOrigPsdBtn').style.display = res.psd_path ? 'inline-flex' : 'none';
+      } else {
+        currentPrimaryPsdKind = 'psd';
+        $('dlPsdBtn').textContent = 'PSD 다운로드';
+        $('dlPsdBtn').disabled = !res.psd_path;
+        $('dlOrigPsdBtn').style.display = 'none';
+      }
+
+      const hasUpscaledZip = Boolean(res.zip_2k_path || res.zip_4k_path);
+      $('dlZipBtn').textContent = hasUpscaledZip ? '원본 PNG ZIP' : 'PNG ZIP';
       $('dlZipBtn').disabled = !res.zip_path;
       $('dlZip2kBtn').style.display = res.zip_2k_path ? 'inline-flex' : 'none';
       $('dlZip4kBtn').style.display = res.zip_4k_path ? 'inline-flex' : 'none';
@@ -1285,6 +1310,9 @@
     });
 
     $('dlPsdBtn').addEventListener('click', () => {
+      if (currentJobId) window.location.href = `/api/jobs/${currentJobId}/download/${currentPrimaryPsdKind}`;
+    });
+    $('dlOrigPsdBtn').addEventListener('click', () => {
       if (currentJobId) window.location.href = `/api/jobs/${currentJobId}/download/psd`;
     });
     $('dlZipBtn').addEventListener('click', () => {

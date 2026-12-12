@@ -128,6 +128,8 @@ def test_decompose_job_lifecycle_and_downloads(tmp_path: Path) -> None:
         # Layer preview & download endpoints work cleanly
         assert client.get(f"/api/jobs/{job_id}/layer/00_back_hair.png").status_code == 200
         assert client.get(f"/api/jobs/{job_id}/download/psd").status_code == 200
+        assert client.get(f"/api/jobs/{job_id}/download/psd_2k").status_code == 200
+        assert client.get(f"/api/jobs/{job_id}/download/primary_psd").status_code == 200
         assert client.get(f"/api/jobs/{job_id}/download/zip").status_code == 200
         assert client.get(f"/api/jobs/{job_id}/download/zip_2k").status_code == 200
         assert client.get(f"/api/jobs/{job_id}/download/grid").status_code == 200

@@ -212,4 +212,60 @@ def test_logout_modal_clears_config_and_deployed_version(
     assert not vf.exists()
 
 
+def test_prepare_target_dir_falls_back_on_windows_file_lock(tmp_path: Path) -> None:
+    from see_through_modal.client import _prepare_target_dir
+
+    locked = tmp_path / "hero"
+    locked.mkdir()
+    with patch(
+        "see_through_modal.client.clean_run_output_dir",
+        side_effect=PermissionError("locked by Photoshop"),
+    ):
+        chosen = _prepare_target_dir(tmp_path, "hero.png")
+
+    assert chosen == tmp_path / "hero_2"
+
+
+def test_run_decompose_redeploys_on_outdated_worker_signature(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MODAL_TOKEN_ID", "ak-test")
+    monkeypatch.setenv("MODAL_TOKEN_SECRET", "as-secret")
+
+    fake_res = {
+        "archive": _make_sample_archive(include_2k=True),
+        "layer_count": 2,
+        "width": 64,
+        "height": 64,
+        "output_width": 128,
+        "output_height": 128,
+        "upscale_factor": 2,
+        "upscale_mode": "2x",
+        "upscaled_2k": True,
+        "elapsed_sec": 6.5,
+        "gpu": "L40S",
+    }
+    invoker = MagicMock(
+        side_effect=[
+            TypeError("decompose() got an unexpected keyword argument 'upscale_mode'"),
+            fake_res,
+        ]
+    )
+
+    with (
+        patch("see_through_modal.client.ensure_deployed", return_value=False),
+        patch("see_through_modal.client.deploy_modal_app") as mock_redeploy,
+        patch("see_through_modal.client._invoke_worker_decompose", invoker),
+    ):
+        summary = run_decompose(img_bytes=b"png", filename="hero.png", output_dir=tmp_path)
+
+    mock_redeploy.assert_called_once()
+    assert invoker.call_count == 2
+    assert summary["output_width"] == 128
+    assert summary["output_height"] == 128
+    assert Path(summary["psd_2k_path"]).name == "hero_2k.psd"
+    assert Path(summary["primary_psd_path"]).name == "hero_2k.psd"
+
+
+
 
