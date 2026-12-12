@@ -4,7 +4,7 @@ Security & billing architecture:
 - ZERO public HTTP/ASGI endpoints are exposed on Modal.
 - All functions are private Modal RPC methods callable ONLY via the owner's
   authenticated Modal session (`modal setup` -> `~/.modal.toml`).
-- All GPU workers use `min_containers=0` and `scaledown_window=60` so idle cost is $0.
+- All GPU workers use `min_containers=0` and `scaledown_window=15` so idle cost is $0.
 - HuggingFace & ESRGAN weights are persisted in the `see-through-cache` Modal Volume
   so weights download only once and load quickly on subsequent runs.
 """
@@ -33,7 +33,7 @@ ESRGAN_URL = (
     "https://github.com/xinntao/Real-ESRGAN/releases/download/"
     "v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth"
 )
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.2.1"
 
 app = modal.App(APP_NAME)
 cache_vol = modal.Volume.from_name(CACHE_VOLUME_NAME, create_if_missing=True)
@@ -410,7 +410,7 @@ class _BaseWorker:
     memory=32768,
     timeout=1800,
     min_containers=0,
-    scaledown_window=60,
+    scaledown_window=15,
     volumes={CACHE_MOUNT: cache_vol},
 )
 class SeeThroughWorker_L40S(_BaseWorker):
@@ -424,7 +424,7 @@ class SeeThroughWorker_L40S(_BaseWorker):
     memory=49152,
     timeout=1800,
     min_containers=0,
-    scaledown_window=60,
+    scaledown_window=15,
     volumes={CACHE_MOUNT: cache_vol},
 )
 class SeeThroughWorker_A100(_BaseWorker):
@@ -438,7 +438,7 @@ class SeeThroughWorker_A100(_BaseWorker):
     memory=32768,
     timeout=1800,
     min_containers=0,
-    scaledown_window=60,
+    scaledown_window=15,
     volumes={CACHE_MOUNT: cache_vol},
 )
 class SeeThroughWorker_A10G(_BaseWorker):

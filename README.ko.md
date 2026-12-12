@@ -12,7 +12,7 @@
 
 - **윈도우 원클릭 실행 (`run_windows.bat`)** — `git`이나 터미널 명령어를 몰라도 GitHub ZIP을 풀고 **`run_windows.bat` 더블클릭 한 번**으로 자동 설치 및 브라우저 Web UI 실행이 끝납니다.
 - **Modal 공식 OAuth 1회 로그인 (100% 본인 전용)** — 별도 토큰 복사 없이 Modal 공식 브라우저 로그인 한 번으로 연결됩니다. **클라우드에 공개 HTTP URL이 아예 생기지 않으며**, 로컬 Web UI(`http://127.0.0.1:8765`)가 본인 Modal 세션의 암호화 RPC로만 GPU 워커를 호출합니다.
-- **완벽한 `$0` 유휴 비용 (Scale-to-Zero)** — 클라우드에 CPU 웹 서버조차 띄우지 않습니다. "파츠 분리 시작"을 누른 30~60초 동안만 L40S GPU가 켜지고, 작업이 끝나면 60초 뒤 자동 종료됩니다.
+- **완벽한 `$0` 유휴 비용 (Scale-to-Zero)** — 클라우드에 CPU 웹 서버조차 띄우지 않습니다. "파츠 분리 시작"을 누른 30~60초 동안만 L40S GPU가 켜지고, 작업이 끝나면 15초 뒤 자동 종료됩니다.
 - **HuggingFace 가중치 영구 캐싱** — 최초 1회만 `see-through-cache` Modal Volume에 가중치(~10GB, 무료 티어 1 TiB/월 이내)를 받아두고, 두 번째 실행부터는 빠르게 추론합니다.
 - **브라우저 인터랙티브 레이어 뷰어 & 실시간 파라미터 가이드** — 웹 UI에서 추론 해상도(`512`~`1536px` 최대치 자동 보호), 스텝 수(`10`~`60` 구간별 실시간 품질 설명 카드), 후처리 업스케일링(`사용 안 함` / `2x (2K)` / `4x (4K)`)을 자유롭게 선택하고, 분리된 16~23개 파츠를 체커보드 위에서 켜고 끄거나 **단독(Solo)** 보기로 즉시 검수할 수 있습니다.
 
@@ -147,7 +147,7 @@ output/character/
 
 - **윈도우에서 "Python 3.10 or newer was not found" 오류:** [python.org](https://www.python.org/downloads/)에서 Python 3.10 이상을 설치(설치 시 **"Add python.exe to PATH"** 체크)한 뒤 `run_windows.bat`을 다시 더블클릭하세요.
 - **첫 번째 실행이 3~4분 걸려요:** 정상입니다! 최초 1회 실행 시 Modal 컨테이너 이미지 빌드와 See-through 모델 가중치(~10GB)를 `see-through-cache` 볼륨에 저장하기 때문입니다. 두 번째 실행부터는 약 35~60초 내에 끝납니다.
-- **GPU가 계속 켜져 있는지 확인하고 싶어요:** 터미널에서 `modal container list`를 입력하거나 [Modal 대시보드](https://modal.com/apps)에서 확인할 수 있습니다. 모든 GPU 워커는 60초 무응답 시 자동으로 완전 종료됩니다.
+- **GPU가 계속 켜져 있는지 확인하고 싶어요:** 터미널에서 `modal container list`를 입력하거나 [Modal 대시보드](https://modal.com/apps)에서 확인할 수 있습니다. 모든 GPU 워커는 15초 무응답 시 자동으로 완전 종료됩니다.
 
 ---
 

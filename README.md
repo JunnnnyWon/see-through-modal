@@ -12,7 +12,7 @@ No local 24GB+ GPU, no CUDA/PyTorch dependency hell, no public URLs, and **`$0` 
 
 - **1-Click Windows Launch (`run_windows.bat`)** — Download the ZIP, double-click `run_windows.bat`, and start separating character layers in your browser. No `git`, no manual `venv`, no terminal commands required.
 - **Modal Official OAuth Login (100% Private)** — Sign in once with Modal's official browser OAuth flow. **Zero public cloud URLs** are ever created — your local Web UI (`http://127.0.0.1:8765`) talks directly to your own Modal workspace over encrypted RPC.
-- **`$0` Idle Cost (True Scale-to-Zero)** — No cloud CPU web server is deployed. The L40S GPU spins up **only** during the 30–60 seconds of layer decomposition and shuts down automatically after 60 seconds idle.
+- **`$0` Idle Cost (True Scale-to-Zero)** — No cloud CPU web server is deployed. The L40S GPU spins up **only** during the 30–60 seconds of layer decomposition and shuts down automatically after 15 seconds idle.
 - **Persistent HuggingFace Cache** — Model weights (~10 GB) download once into your `see-through-cache` Modal Volume (free within Modal's 1 TiB/month volume tier) and load quickly on every subsequent run.
 - **Interactive Layer Inspector & Live Parameter Guides** — Adjust inference resolution (`512`–`1536px` clamped), sampling steps (`10`–`60` with live step-by-step quality explanations), and optional post-process upscaling (`None` / `2x (2K)` / `4x (4K)`), then inspect every separated part on a checkerboard canvas with visibility toggles & Solo mode.
 
@@ -149,7 +149,7 @@ output/character/
 
 - **"Python 3.10 or newer was not found" on Windows:** Install Python 3.10+ from [python.org](https://www.python.org/downloads/) and make sure **"Add python.exe to PATH"** is checked, then double-click `run_windows.bat` again.
 - **First run takes ~3–4 minutes:** Completely normal! The first run builds your private Modal image and downloads See-through weights (~10 GB) into your `see-through-cache` Modal Volume. Every run after that loads from cache in ~35–60s.
-- **Check if any GPU is still running:** Run `modal container list` (or check your [Modal dashboard](https://modal.com/apps)). All GPU workers automatically stop after 60s of inactivity.
+- **Check if any GPU is still running:** Run `modal container list` (or check your [Modal dashboard](https://modal.com/apps)). All GPU workers automatically stop after 15s of inactivity.
 
 ---
 
