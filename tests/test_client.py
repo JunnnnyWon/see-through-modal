@@ -139,3 +139,41 @@ def test_windows_launcher_and_utf8_env() -> None:
     assert "PYTHONUTF8=1" in content
     assert "-m see_through_modal" in content
 
+
+def test_post_startup_login_reloads_credentials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression test: OAuth login written after import modal must not fail with Token missing."""
+    from see_through_modal.client import _get_live_modal_client
+
+    monkeypatch.delenv("MODAL_TOKEN_ID", raising=False)
+    monkeypatch.delenv("MODAL_TOKEN_SECRET", raising=False)
+    cfg = tmp_path / ".modal.toml"
+    monkeypatch.setenv("MODAL_CONFIG_PATH", str(cfg))
+
+    # Initially unauthenticated (like fresh Web UI launch before OAuth login)
+    with pytest.raises(ModalAuthError):
+        _get_live_modal_client()
+
+    # Now simulate `modal token new` writing ~/.modal.toml while server is still running
+    cfg.write_text(
+        '[new-user]\ntoken_id = "ak-fresh"\ntoken_secret = "as-fresh"\nactive = true\n',
+        encoding="utf-8",
+    )
+
+    fake_client = MagicMock()
+    with (
+        patch("see_through_modal.client.modal.config.config.override_locally") as mock_override,
+        patch(
+            "see_through_modal.client.modal.Client.from_credentials",
+            return_value=fake_client,
+        ) as mock_from_creds,
+    ):
+        client = _get_live_modal_client()
+
+    assert client is fake_client
+    mock_from_creds.assert_called_once_with("ak-fresh", "as-fresh")
+    mock_override.assert_any_call("token_id", "ak-fresh")
+    mock_override.assert_any_call("token_secret", "as-fresh")
+
+

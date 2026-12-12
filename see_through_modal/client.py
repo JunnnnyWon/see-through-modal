@@ -38,6 +38,60 @@ def _deployed_version_file() -> Path:
     return _state_dir() / "deployed_version"
 
 
+def _load_live_modal_credentials() -> tuple[str, str, str] | None:
+    """Read fresh Modal credentials from env or ~/.modal.toml at call time.
+
+    Returns (token_id, token_secret, profile_name) or None if not logged in.
+    Avoids Modal SDK's import-time config cache when users sign in via OAuth
+    after the local Web UI server has already started.
+    """
+    env_id = os.environ.get("MODAL_TOKEN_ID")
+    env_secret = os.environ.get("MODAL_TOKEN_SECRET")
+    if env_id and env_secret:
+        return (env_id, env_secret, os.environ.get("MODAL_PROFILE") or "env")
+
+    cfg_path = Path(os.environ.get("MODAL_CONFIG_PATH") or (Path.home() / ".modal.toml"))
+    if not cfg_path.exists():
+        return None
+
+    try:
+        data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+    requested_profile = os.environ.get("MODAL_PROFILE")
+    if requested_profile:
+        sec = data.get(requested_profile)
+        if isinstance(sec, dict) and sec.get("token_id") and sec.get("token_secret"):
+            return (str(sec["token_id"]), str(sec["token_secret"]), requested_profile)
+
+    fallback: tuple[str, str, str] | None = None
+    for name, section in data.items():
+        if not isinstance(section, dict):
+            continue
+        tid, tsec = section.get("token_id"), section.get("token_secret")
+        if tid and tsec:
+            if section.get("active"):
+                return (str(tid), str(tsec), name)
+            if fallback is None:
+                fallback = (str(tid), str(tsec), name)
+    return fallback
+
+
+def _get_live_modal_client() -> modal.Client:
+    """Build an authenticated Modal Client using fresh credentials from disk/env."""
+    creds = _load_live_modal_credentials()
+    if creds is None:
+        raise ModalAuthError(
+            "Modal account not connected. Run `see-through-modal login` (or `modal setup`) first."
+        )
+    token_id, token_secret, _profile = creds
+    # Sync in-memory Modal config so post-startup OAuth logins work without restarting the server
+    modal.config.config.override_locally("token_id", token_id)
+    modal.config.config.override_locally("token_secret", token_secret)
+    return modal.Client.from_credentials(token_id, token_secret)
+
+
 def get_modal_auth_status() -> dict[str, Any]:
     """Inspect local Modal OAuth credentials without ever reading/exposing secrets."""
     if os.environ.get("MODAL_TOKEN_ID") and os.environ.get("MODAL_TOKEN_SECRET"):
@@ -47,32 +101,13 @@ def get_modal_auth_status() -> dict[str, Any]:
             "source": "env",
         }
 
-    cfg_path = Path(os.environ.get("MODAL_CONFIG_PATH") or (Path.home() / ".modal.toml"))
-    if not cfg_path.exists():
+    creds = _load_live_modal_credentials()
+    if creds is None:
         return {"authenticated": False, "profile": None, "source": None}
-
-    try:
-        data = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"authenticated": False, "profile": None, "source": None}
-
-    active_profile: str | None = None
-    fallback_profile: str | None = None
-    for name, section in data.items():
-        if not isinstance(section, dict):
-            continue
-        if section.get("token_id") and section.get("token_secret"):
-            if section.get("active"):
-                active_profile = name
-                break
-            if fallback_profile is None:
-                fallback_profile = name
-
-    chosen = active_profile or fallback_profile
     return {
-        "authenticated": chosen is not None,
-        "profile": chosen,
-        "source": "config" if chosen else None,
+        "authenticated": True,
+        "profile": creds[2],
+        "source": "config",
     }
 
 
@@ -108,6 +143,12 @@ def deploy_modal_app(progress_cb: ProgressCallback | None = None) -> str:
     if progress_cb:
         progress_cb("deploying", "Deploying private See-through GPU worker to your Modal workspace...")
 
+    deploy_env = _utf8_env()
+    creds = _load_live_modal_credentials()
+    if creds is not None:
+        deploy_env.setdefault("MODAL_TOKEN_ID", creds[0])
+        deploy_env.setdefault("MODAL_TOKEN_SECRET", creds[1])
+
     cmd = [sys.executable, "-m", "modal", "deploy", str(_modal_app_file())]
     proc = subprocess.run(
         cmd,
@@ -116,7 +157,7 @@ def deploy_modal_app(progress_cb: ProgressCallback | None = None) -> str:
         text=True,
         encoding="utf-8",
         errors="replace",
-        env=_utf8_env(),
+        env=deploy_env,
     )
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip()[-1500:]
@@ -162,7 +203,8 @@ def _invoke_worker_decompose(
     options: DecomposeOptions,
 ) -> dict[str, Any]:
     profile = GPU_PROFILES[options.gpu]
-    worker_cls = modal.Cls.from_name(APP_NAME, profile.cls_name)
+    client = _get_live_modal_client()
+    worker_cls = modal.Cls.from_name(APP_NAME, profile.cls_name, client=client)
     worker = worker_cls()
     return worker.decompose.remote(
         img_bytes=img_bytes,
@@ -251,5 +293,6 @@ def run_warmup(
     ensure_deployed(progress_cb=progress_cb)
     if progress_cb:
         progress_cb("warming", "Downloading See-through weights into Modal Volume cache...")
-    fn = modal.Function.from_name(APP_NAME, "warmup_models")
+    client = _get_live_modal_client()
+    fn = modal.Function.from_name(APP_NAME, "warmup_models", client=client)
     return fn.remote(include_upscaler=include_upscaler)
